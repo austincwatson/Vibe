@@ -1,0 +1,174 @@
+package com.vibe.tide;
+
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.view.Gravity;
+import android.view.View;
+import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/**
+ * A vertical list of large, legible names. One cream pill slides behind the selected row,
+ * and that row's text darkens as the pill arrives. Scrolls if it outgrows the screen.
+ */
+class PillList extends ScrollView {
+
+    static final int CREAM = 0xFFEFE6D6;
+    static final int INK = 0xFF2A2219;
+    static final Interpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
+    static final int DURATION = 300;
+
+    private final LinearLayout rows;
+    private final Pill pill;
+    private boolean placed;
+
+    PillList(Context ctx) {
+        super(ctx);
+        setVerticalScrollBarEnabled(false);
+        setOverScrollMode(OVER_SCROLL_NEVER);
+        setClipToPadding(false);
+        setFillViewport(true);
+
+        FrameLayout content = new FrameLayout(ctx);
+        pill = new Pill(ctx);
+        content.addView(pill, new FrameLayout.LayoutParams(-1, -1));
+        rows = new LinearLayout(ctx);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        content.addView(rows, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        addView(content, new LayoutParams(-1, -2));
+    }
+
+    /** Adds a row. Small rows are for secondary items like Settings. */
+    View add(String name, boolean small, final Runnable onClick) {
+        Context c = getContext();
+        final LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setFocusable(true);
+        row.setClickable(true);
+        int v = dp(small ? 11 : 13);
+        row.setPadding(dp(24), v, dp(24), v);
+
+        final int rest = small ? 0x99EFE6D6 : 0xD1EFE6D6; // 60% and 82% cream
+        final TextView label = new TextView(c);
+        label.setTypeface(Font.regular(c));
+        label.setTextSize(small ? 19 : 24);
+        label.setLetterSpacing(-0.01f);
+        label.setTextColor(rest);
+        label.setIncludeFontPadding(false);
+        label.setSingleLine(true);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setText(name);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        final TextView open = new TextView(c);
+        open.setTypeface(Font.regular(c));
+        open.setTextSize(15);
+        open.setTextColor(0x8C2A2219);
+        open.setIncludeFontPadding(false);
+        open.setText("open ›");
+        open.setAlpha(0f);
+        row.addView(open, new LinearLayout.LayoutParams(-2, -2));
+
+        row.setOnClickListener(x -> onClick.run());
+        row.setOnFocusChangeListener((x, has) -> {
+            if (has) slideTo(row);
+            ValueAnimator a = ValueAnimator.ofObject(new ArgbEvaluator(),
+                    label.getCurrentTextColor(), has ? INK : rest);
+            a.setDuration(DURATION);
+            a.setInterpolator(EASE);
+            a.addUpdateListener(u -> label.setTextColor((Integer) u.getAnimatedValue()));
+            a.start();
+            open.animate().alpha(has ? 1f : 0f).setDuration(DURATION).setInterpolator(EASE).start();
+        });
+        rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
+    void divider() {
+        View d = new View(getContext());
+        d.setBackgroundColor(0x2EEFE6D6);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.75f)));
+        lp.setMargins(dp(24), dp(10), dp(24), dp(10));
+        rows.addView(d, lp);
+    }
+
+    View first() {
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            if (rows.getChildAt(i).isFocusable()) return rows.getChildAt(i);
+        }
+        return null;
+    }
+
+    void clear() {
+        rows.removeAllViews();
+        placed = false;
+        pill.setAlpha(0f);
+    }
+
+    private void slideTo(final View row) {
+        if (row.getHeight() == 0) {
+            row.post(() -> { if (row.isFocused()) slideTo(row); });
+            return;
+        }
+        float top = rows.getTop() + row.getTop();
+        float h = row.getHeight();
+        if (!placed) {
+            placed = true;
+            pill.set(top, h);
+            pill.animate().alpha(1f).setDuration(DURATION).start();
+        } else {
+            pill.glide(top, h);
+        }
+    }
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    /** The cream capsule, drawn at an animatable top and height so it never re-lays out. */
+    private static final class Pill extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private float top, height;
+        private ValueAnimator anim;
+
+        Pill(Context c) {
+            super(c);
+            paint.setColor(CREAM);
+            setAlpha(0f);
+        }
+
+        void set(float t, float h) {
+            top = t;
+            height = h;
+            invalidate();
+        }
+
+        void glide(final float t, final float h) {
+            if (anim != null) anim.cancel();
+            final float t0 = top, h0 = height;
+            anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(DURATION);
+            anim.setInterpolator(EASE);
+            anim.addUpdateListener(a -> {
+                float f = (float) a.getAnimatedValue();
+                set(t0 + (t - t0) * f, h0 + (h - h0) * f);
+            });
+            anim.start();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (height <= 0) return;
+            r.set(0, top, getWidth(), top + height);
+            c.drawRoundRect(r, height / 2f, height / 2f, paint);
+        }
+    }
+}

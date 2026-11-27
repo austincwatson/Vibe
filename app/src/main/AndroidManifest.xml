@@ -49,7 +49,6 @@
         <activity
             android:name=".AllAppsActivity"
             android:exported="false"
-            android:theme="@style/Tide.Dim"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape" />
 

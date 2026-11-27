@@ -2,112 +2,64 @@ package com.vibe.tide;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.AbsListView;
-import android.widget.AdapterView;
-import android.widget.BaseAdapter;
-import android.widget.GridView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.ArrayList;
 import java.util.List;
 
-/** Every installed app, set in the same spaced capitals as home, on a softened photo. */
+/** Every installed app, in the same pill list as home, beside a serif title. */
 public class AllAppsActivity extends Activity {
 
-    private final List<Apps.App> apps = new ArrayList<>();
-    private BaseAdapter adapter;
+    private PillList list;
+    private TextView count;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(0, dp(56), 0, 0);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(Ui.meta(this, "tide"), Ui.corner(this, Gravity.TOP | Gravity.START));
 
-        TextView title = new TextView(this);
-        title.setTypeface(Font.serif(this));
-        title.setTextSize(64);
-        title.setTextColor(Color.WHITE);
-        title.setIncludeFontPadding(false);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Ui.serif(this, 104);
         title.setText("All Apps");
-        root.addView(title);
+        count = Ui.serifItalic(this, 28);
+        count.setAlpha(0.78f);
+        left.addView(title);
+        left.addView(count, Ui.under(this, title, 14, 4));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.START);
+        lp.leftMargin = Ui.dp(this, 60);
+        root.addView(left, lp);
 
-        View rule = new View(this);
-        rule.setBackgroundColor(0x4DFFFFFF);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(28), Math.max(1, dp(0.5f)));
-        rp.setMargins(0, dp(22), 0, dp(14));
-        root.addView(rule, rp);
-
-        GridView grid = new GridView(this);
-        grid.setNumColumns(3);
-        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
-        grid.setVerticalScrollBarEnabled(false);
-        grid.setVerticalFadingEdgeEnabled(true);
-        grid.setFadingEdgeLength(dp(40));
-        grid.setPadding(0, dp(12), 0, dp(40));
-        grid.setClipToPadding(false);
-        root.addView(grid, new LinearLayout.LayoutParams(dp(720), 0, 1f));
+        list = new PillList(this);
+        list.setVerticalFadingEdgeEnabled(true);
+        list.setFadingEdgeLength(Ui.dp(this, 48));
+        list.setPadding(0, Ui.dp(this, 24), 0, Ui.dp(this, 24));
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(Ui.dp(this, 340), -1, Gravity.END);
+        rp.setMargins(0, Ui.dp(this, 56), Ui.dp(this, 64), Ui.dp(this, 32));
+        root.addView(list, rp);
         setContentView(root);
-
-        adapter = new BaseAdapter() {
-            @Override public int getCount() { return apps.size(); }
-            @Override public Object getItem(int p) { return apps.get(p); }
-            @Override public long getItemId(int p) { return p; }
-            @Override public View getView(int p, View convert, ViewGroup parent) {
-                TextView t = (TextView) convert;
-                if (t == null) {
-                    t = MainActivity.caps(AllAppsActivity.this, 13, 0.22f);
-                    t.setGravity(Gravity.CENTER);
-                    t.setEllipsize(TextUtils.TruncateAt.END);
-                    t.setPadding(dp(8), 0, dp(8), 0);
-                    t.setLayoutParams(new AbsListView.LayoutParams(-1, dp(46)));
-                }
-                t.setText(apps.get(p).label);
-                t.setAlpha(p == grid.getSelectedItemPosition() && grid.hasFocus() ? 1f : MainActivity.DIM);
-                return t;
-            }
-        };
-        grid.setAdapter(adapter);
-        grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            View last;
-            @Override public void onItemSelected(AdapterView<?> a, View v, int p, long id) {
-                if (last != null && last != v) fade(last, false);
-                fade(v, true);
-                last = v;
-            }
-            @Override public void onNothingSelected(AdapterView<?> a) {
-                if (last != null) fade(last, false);
-                last = null;
-            }
-        });
-        grid.setOnItemClickListener((a, v, p, id) -> open(apps.get(p)));
 
         new Thread(() -> {
             final List<Apps.App> found = Apps.allApps(getApplicationContext());
-            runOnUiThread(() -> {
-                apps.clear();
-                apps.addAll(found);
-                apps.add(fireHome());
-                adapter.notifyDataSetChanged();
-            });
+            runOnUiThread(() -> show(found));
         }).start();
     }
 
-    private void fade(View v, boolean on) {
-        if (v == null) return;
-        v.animate().alpha(on ? 1f : MainActivity.DIM)
-                .setDuration(MainActivity.DURATION).setInterpolator(MainActivity.EASE).start();
+    private void show(List<Apps.App> found) {
+        list.clear();
+        for (final Apps.App a : found) list.add(a.label, false, () -> open(a));
+        list.divider();
+        final Apps.App fire = fireHome();
+        list.add(fire.label, true, () -> open(fire));
+        count.setText(found.size() == 1 ? "1 app installed" : found.size() + " apps installed");
+        View first = list.first();
+        if (first != null) first.requestFocus();
     }
 
     private Apps.App fireHome() {
@@ -120,6 +72,4 @@ public class AllAppsActivity extends Activity {
         if (Apps.AMAZON_HOME_PKG.equals(a.pkg)) HomeWatcher.pause(this);
         if (!Apps.launch(this, a.launch)) Apps.toast(this, "Couldn't open " + a.label);
     }
-
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }
