@@ -7,9 +7,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,7 +16,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -39,10 +35,12 @@ public class MainActivity extends Activity {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final DecelerateInterpolator ease = new DecelerateInterpolator(2f);
 
-    private TextView clock, date, caption, hint;
-    private FrameLayout[] pinTiles;
+    private TextView clock, date, hint;
+    private GlassTile[] pinTiles;
+    private ImageView[] pinGlyphs;
+    private TextView[] pinLabels;
+    private Apps.App[] apps = new Apps.App[Apps.PINS.length];
     private View firstTile;
     private boolean dirty = true;
     private boolean resumed;
@@ -83,8 +81,7 @@ public class MainActivity extends Activity {
         registerReceiver(tick, tf);
         if (dirty) refreshApps();
         hint.setVisibility(homeButtonEnabled() ? View.GONE : View.VISIBLE);
-        View f = getCurrentFocus();
-        if (f == null) firstTile.requestFocus();
+        if (getCurrentFocus() == null) firstTile.requestFocus();
     }
 
     @Override
@@ -119,7 +116,7 @@ public class MainActivity extends Activity {
             if (!homeButtonEnabled()) {
                 Apps.launch(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             } else {
-                startActivity(new Intent(this, AllAppsActivity.class));
+                openAllApps();
             }
             return true;
         }
@@ -143,28 +140,23 @@ public class MainActivity extends Activity {
     }
 
     private void applyApps(Apps.App[] found) {
+        apps = found;
         for (int i = 0; i < pinTiles.length; i++) {
-            final Apps.App a = found[i];
-            final Apps.Pin pin = Apps.PINS[i];
-            FrameLayout tile = pinTiles[i];
-            tile.removeAllViews();
-            if (a != null && a.banner != null) {
-                tile.addView(image(a.banner, true), matchParent());
-            } else if (a != null && a.icon != null) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER);
-                tile.addView(image(a.icon, false), lp);
-            } else {
-                tile.addView(label(pin.name, a == null), matchParent());
-            }
-            tile.setOnClickListener(v -> {
-                if (a == null) Apps.openStore(this, pin);
-                else if (!Apps.launch(this, a.launch)) Apps.toast(this, "Couldn't open " + pin.name);
-            });
-            if (tile.isFocused()) {
-                caption.setText(pin.name);
-                tile.getChildAt(0).setAlpha(1f);
-            }
+            boolean missing = found[i] == null;
+            pinLabels[i].setText(missing ? "Get " + Apps.PINS[i].name : Apps.PINS[i].name);
+            pinGlyphs[i].setImageAlpha(missing ? 110 : 255);
         }
+    }
+
+    private void openPin(int i) {
+        Apps.Pin pin = Apps.PINS[i];
+        Apps.App a = apps[i];
+        if (a == null) Apps.openStore(this, pin);
+        else if (!Apps.launch(this, a.launch)) Apps.toast(this, "Couldn't open " + pin.name);
+    }
+
+    private void openAllApps() {
+        startActivity(new Intent(this, AllAppsActivity.class));
     }
 
     // ---------------------------------------------------------------- ui
@@ -173,123 +165,119 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setClipChildren(false);
 
+        // Date over a large, light clock, like a lock screen.
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.VERTICAL);
-        clock = text(68, "sans-serif-light", 1f);
-        clock.setLetterSpacing(-0.01f);
-        date = text(17, "sans-serif", 0.82f);
-        date.setPadding(dp(3), 0, 0, 0);
-        top.addView(clock);
+        date = text(12, 600, 0.82f);
+        date.setLetterSpacing(0.14f);
+        clock = text(96, 200, 1f);
+        clock.setLetterSpacing(-0.02f);
         top.addView(date);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(wrap(), wrap());
+        clp.setMargins(dp(-5), dp(2), 0, 0);
+        top.addView(clock, clp);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(wrap(), wrap(), Gravity.TOP | Gravity.START);
-        tlp.setMargins(dp(52), dp(34), 0, 0);
+        tlp.setMargins(dp(64), dp(46), 0, 0);
         root.addView(top, tlp);
 
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setClipChildren(false);
-        caption = text(19, "sans-serif-medium", 0.95f);
-        caption.setLetterSpacing(0.02f);
-        caption.setPadding(dp(2), 0, 0, dp(14));
-        bottom.addView(caption);
+        hint = text(13, 400, 0.55f);
+        hint.setText("Press ☰ to open Tide with the Home button");
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(wrap(), wrap(), Gravity.TOP | Gravity.END);
+        hlp.setMargins(0, dp(46), dp(64), 0);
+        root.addView(hint, hlp);
 
+        // One row: three app panels, then two round utility buttons.
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         row.setClipToPadding(false);
 
-        int w = dp(184), h = dp(104), gap = dp(22);
-        pinTiles = new FrameLayout[Apps.PINS.length];
-        for (int i = 0; i < Apps.PINS.length; i++) {
-            pinTiles[i] = tile(Apps.PINS[i].name);
-            pinTiles[i].addView(label(Apps.PINS[i].name, false), matchParent());
-            row.addView(pinTiles[i], rowParams(w, h, gap));
+        int n = Apps.PINS.length;
+        pinTiles = new GlassTile[n];
+        pinGlyphs = new ImageView[n];
+        pinLabels = new TextView[n];
+        for (int i = 0; i < n; i++) {
+            final int idx = i;
+            pinTiles[i] = new GlassTile(this, dp(16), false);
+            pinGlyphs[i] = glyph(Apps.PINS[i].glyph);
+            pinTiles[i].addView(pinGlyphs[i], centered(dp(38)));
+            pinLabels[i] = label(Apps.PINS[i].name);
+            row.addView(unit(pinTiles[i], pinLabels[i], dp(188), dp(106), 0), unitParams(dp(26)));
+            pinTiles[i].setOnClickListener(v -> openPin(idx));
         }
 
-        FrameLayout settings = tile("Settings");
-        settings.addView(glyph(R.drawable.ic_settings), centered(dp(34)));
+        GlassTile settings = new GlassTile(this, 0, true);
+        settings.setFocusScale(1.12f);
+        settings.addView(glyph(R.drawable.g_sliders), centered(dp(26)));
         settings.setOnClickListener(v -> Apps.openSettings(this));
-        row.addView(settings, rowParams(h, h, gap));
+        row.addView(unit(settings, label("Settings"), dp(72), dp(72), dp(17)), unitParams(dp(18)));
+        ((LinearLayout.LayoutParams) row.getChildAt(n).getLayoutParams()).leftMargin = dp(10);
 
-        FrameLayout all = tile("All apps");
-        all.addView(glyph(R.drawable.ic_apps), centered(dp(32)));
-        all.setOnClickListener(v -> startActivity(new Intent(this, AllAppsActivity.class)));
-        row.addView(all, rowParams(h, h, 0));
+        GlassTile all = new GlassTile(this, 0, true);
+        all.setFocusScale(1.12f);
+        all.addView(glyph(R.drawable.g_grid), centered(dp(26)));
+        all.setOnClickListener(v -> openAllApps());
+        row.addView(unit(all, label("All Apps"), dp(72), dp(72), dp(17)), unitParams(0));
 
         firstTile = pinTiles[0];
-        bottom.addView(row);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(wrap(), wrap(), Gravity.BOTTOM | Gravity.START);
-        blp.setMargins(dp(52), 0, 0, dp(46));
-        root.addView(bottom, blp);
-
-        hint = text(13, "sans-serif", 0.62f);
-        hint.setText("Press ☰ to make Tide open with the Home button");
-        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(wrap(), wrap(), Gravity.TOP | Gravity.END);
-        hlp.setMargins(0, dp(44), dp(52), 0);
-        root.addView(hint, hlp);
-
+        blp.setMargins(dp(64), 0, 0, dp(40));
+        root.addView(row, blp);
         return root;
     }
 
-    private FrameLayout tile(final String name) {
-        final FrameLayout t = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(14));
-        bg.setColor(0x2EFFFFFF);
-        bg.setStroke(dp(1), 0x24FFFFFF);
-        t.setBackground(bg);
-        t.setClipToOutline(true);
-        t.setFocusable(true);
-        t.setClickable(true);
-
-        final GradientDrawable ring = new GradientDrawable();
-        ring.setCornerRadius(dp(14));
-        ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(3), Color.WHITE);
-
-        t.setOnFocusChangeListener((v, has) -> {
-            float s = has ? 1.09f : 1f;
-            v.animate().scaleX(s).scaleY(s).translationZ(has ? dp(10) : 0)
-                    .setDuration(130).setInterpolator(ease).start();
-            t.setForeground(has ? ring : null);
-            for (int i = 0; i < t.getChildCount(); i++) {
-                t.getChildAt(i).animate().alpha(has ? 1f : 0.84f).setDuration(130).start();
-            }
-            if (has) caption.setText(name);
+    /** A tile with its caption underneath; the caption appears only when selected. */
+    private View unit(final GlassTile tile, final TextView caption, int w, int h, int topPad) {
+        LinearLayout u = new LinearLayout(this);
+        u.setOrientation(LinearLayout.VERTICAL);
+        u.setGravity(Gravity.CENTER_HORIZONTAL);
+        u.setClipChildren(false);
+        u.setPadding(0, topPad, 0, 0);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        u.addView(tile, new LinearLayout.LayoutParams(w, h));
+        int extra = dp(48);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w + 2 * extra, wrap());
+        lp.setMargins(-extra, dp(18), -extra, 0);
+        u.addView(caption, lp);
+        caption.setAlpha(0f);
+        caption.setTranslationY(-dp(4));
+        tile.setOnFocusChangeListener((v, has) -> {
+            tile.setSelectedLook(has);
+            caption.animate().alpha(has ? 1f : 0f).translationY(has ? 0 : -dp(4))
+                    .setDuration(GlassTile.DURATION).setInterpolator(GlassTile.EASE).start();
         });
-        return t;
+        return u;
     }
 
-    private ImageView image(Drawable d, boolean fill) {
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(d);
-        iv.setScaleType(fill ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
-        iv.setAlpha(0.84f);
-        return iv;
+    private LinearLayout.LayoutParams unitParams(int gapAfter) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(wrap(), wrap());
+        lp.setMargins(0, 0, gapAfter, 0);
+        return lp;
     }
 
     private ImageView glyph(int res) {
         ImageView iv = new ImageView(this);
         iv.setImageResource(res);
-        iv.setAlpha(0.84f);
+        iv.setAlpha(0.82f);
         return iv;
     }
 
-    private TextView label(String s, boolean missing) {
-        TextView tv = text(18, "sans-serif-medium", missing ? 0.5f : 0.84f);
-        tv.setText(missing ? s + "\nGet it" : s);
-        tv.setGravity(Gravity.CENTER);
-        tv.setShadowLayer(0, 0, 0, 0);
+    private TextView label(String s) {
+        TextView tv = text(15, 500, 1f);
+        tv.setText(s);
+        tv.setGravity(Gravity.CENTER_HORIZONTAL);
+        tv.setSingleLine(true);
         return tv;
     }
 
-    private TextView text(float sp, String family, float alpha) {
+    private TextView text(float sp, int weight, float alpha) {
         TextView tv = new TextView(this);
         tv.setTextSize(sp);
-        tv.setTypeface(Typeface.create(family, Typeface.NORMAL));
+        tv.setTypeface(Font.inter(this, weight));
         tv.setTextColor(Color.WHITE);
         tv.setAlpha(alpha);
-        tv.setShadowLayer(dp(8), 0, dp(1), 0x66000000);
+        tv.setShadowLayer(dp(10), 0, dp(1), 0x40000000);
         tv.setIncludeFontPadding(false);
         return tv;
     }
@@ -299,7 +287,7 @@ public class MainActivity extends Activity {
         boolean h24 = DateFormat.is24HourFormat(this);
         Date now = new Date();
         clock.setText(new SimpleDateFormat(h24 ? "H:mm" : "h:mm", loc).format(now));
-        date.setText(new SimpleDateFormat("EEEE, MMMM d", loc).format(now));
+        date.setText(new SimpleDateFormat("EEEE, MMMM d", loc).format(now).toUpperCase(loc));
     }
 
     private boolean homeButtonEnabled() {
@@ -308,18 +296,8 @@ public class MainActivity extends Activity {
         return on != null && on.contains(getPackageName() + "/");
     }
 
-    private LinearLayout.LayoutParams rowParams(int w, int h, int gapAfter) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
-        lp.setMargins(0, 0, gapAfter, 0);
-        return lp;
-    }
-
     private FrameLayout.LayoutParams centered(int size) {
         return new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
-    }
-
-    private static FrameLayout.LayoutParams matchParent() {
-        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
     private static int wrap() { return ViewGroup.LayoutParams.WRAP_CONTENT; }

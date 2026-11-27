@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -31,27 +30,25 @@ final class Apps {
         final String pkg;
         final String label;
         final Intent launch;
-        final Drawable banner; // 16:9 TV banner, may be null
-        final Drawable icon;   // square icon, may be null
 
-        App(String pkg, String label, Intent launch, Drawable banner, Drawable icon) {
+        App(String pkg, String label, Intent launch) {
             this.pkg = pkg;
             this.label = label;
             this.launch = launch;
-            this.banner = banner;
-            this.icon = icon;
         }
     }
 
     /** A pinned home-screen slot: known package names first, then a label search. */
     static final class Pin {
         final String name;
+        final int glyph;
         final String[] packages;
         final String[] labelKeywords;
         final String storeSearch;
 
-        Pin(String name, String[] packages, String[] labelKeywords, String storeSearch) {
+        Pin(String name, int glyph, String[] packages, String[] labelKeywords, String storeSearch) {
             this.name = name;
+            this.glyph = glyph;
             this.packages = packages;
             this.labelKeywords = labelKeywords;
             this.storeSearch = storeSearch;
@@ -59,13 +56,13 @@ final class Apps {
     }
 
     static final Pin[] PINS = {
-        new Pin("Apple TV",
+        new Pin("Apple TV", R.drawable.g_tv,
                 new String[] {"com.apple.atve.amazon.appletv", "com.apple.atve.androidtv.appletv"},
                 new String[] {"apple tv"}, "Apple TV"),
-        new Pin("TBN",
+        new Pin("TBN", R.drawable.g_broadcast,
                 new String[] {"com.tbn.tbnapp", "com.tbn.android", "tv.tbn.app", "org.tbn.tbnapp"},
                 new String[] {"tbn", "trinity broadcasting"}, "TBN"),
-        new Pin("Prime Video",
+        new Pin("Prime Video", R.drawable.g_play,
                 new String[] {"com.amazon.firebat", "com.amazon.avod", "com.amazon.amazonvideo.livingroom"},
                 new String[] {"prime video"}, "Prime Video"),
     };
@@ -96,27 +93,8 @@ final class Apps {
         if (launch == null) return null;
         try {
             CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
-            return new App(pkg, String.valueOf(label), launch, banner(pm, launch, pkg), icon(pm, pkg));
+            return new App(pkg, String.valueOf(label), launch);
         } catch (PackageManager.NameNotFoundException e) {
-            return null;
-        }
-    }
-
-    private static Drawable banner(PackageManager pm, Intent launch, String pkg) {
-        if (Build.VERSION.SDK_INT < 20) return null;
-        try {
-            Drawable d = launch.getComponent() != null ? pm.getActivityBanner(launch.getComponent()) : null;
-            if (d == null) d = pm.getApplicationBanner(pkg);
-            return d;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private static Drawable icon(PackageManager pm, String pkg) {
-        try {
-            return pm.getApplicationIcon(pkg);
-        } catch (Exception e) {
             return null;
         }
     }
