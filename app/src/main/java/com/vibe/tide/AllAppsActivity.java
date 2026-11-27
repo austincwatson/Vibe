@@ -84,11 +84,14 @@ public class AllAppsActivity extends Activity {
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
+        rail.setClipChildren(false);
+        rail.setClipToPadding(false);
         FrameLayout.LayoutParams railLp = new FrameLayout.LayoutParams(Ui.dp(this, RAIL_W), -1, Gravity.END);
         railLp.setMargins(0, Ui.dp(this, 124), Ui.dp(this, EDGE + LIST_W + GAP), Ui.dp(this, 24));
         content.addView(rail, railLp);
 
         list = new PillList(this);
+        list.alignTop();
         list.setVerticalFadingEdgeEnabled(true);
         list.setFadingEdgeLength(Ui.dp(this, 48));
         list.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 24));
@@ -237,13 +240,15 @@ public class AllAppsActivity extends Activity {
     private void buildRail() {
         rail.removeAllViews();
         railFor.clear();
-        int n = firstRowFor.size();
+        // Letters shrink to fit the rail's height rather than overflowing it.
+        int n = Math.max(1, firstRowFor.size());
+        int avail = getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 124 + 24 + 8);
+        int cell = Math.max(Ui.dp(this, 18), Math.min(Ui.dp(this, 30), avail / n - Ui.dp(this, 2)));
         for (final Map.Entry<String, View> e : firstRowFor.entrySet()) {
             final String letter = e.getKey();
             final TextView t = railLetter(letter);
-            LinearLayout.LayoutParams lp = n > 15
-                    ? new LinearLayout.LayoutParams(Ui.dp(this, 30), 0, 1f)
-                    : new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
+            if (cell < Ui.dp(this, 26)) t.setTextSize(12);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cell, cell);
             lp.topMargin = lp.bottomMargin = Ui.dp(this, 1);
             rail.addView(t, lp);
             railFor.put(letter, t);

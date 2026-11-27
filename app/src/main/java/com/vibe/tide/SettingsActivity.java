@@ -1,6 +1,7 @@
 package com.vibe.tide;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -47,7 +48,9 @@ public class SettingsActivity extends Activity {
         list = new PillList(this);
         for (final Apps.SettingsLink l : Apps.settingsLinks(this)) {
             list.add(l.name, false, () -> Ui.launchAway(this, content, () -> {
-                if (Apps.launch(this, l.intent)) return true;
+                // Start Fire TV's settings fresh so Back returns here, not to an older screen.
+                Intent fresh = new Intent(l.intent).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                if (Apps.launch(this, fresh)) return true;
                 Apps.toast(this, "Couldn't open " + l.name);
                 return false;
             }));

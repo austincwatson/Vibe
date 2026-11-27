@@ -84,6 +84,9 @@ class PillList extends ScrollView {
         row.setOnClickListener(x -> press(onClick));
         row.setOnFocusChangeListener((x, has) -> {
             if (has) slideTo(row);
+            // Focus left the list (to search or the letter rail): fade the pill to a faint
+            // marker so it doesn't sit behind the row's now-cream text.
+            else post(() -> { if (!rows.hasFocus()) pill.animate().alpha(0.16f).setStartDelay(0).setDuration(DURATION).start(); });
             ValueAnimator a = ValueAnimator.ofObject(new ArgbEvaluator(),
                     label.getCurrentTextColor(), has ? INK : rest);
             a.setDuration(DURATION);
@@ -140,6 +143,13 @@ class PillList extends ScrollView {
         return null;
     }
 
+    /** Lists that can be long start at the top instead of centring short results. */
+    void alignTop() {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rows.getLayoutParams();
+        lp.gravity = Gravity.TOP;
+        rows.setLayoutParams(lp);
+    }
+
     /** Scrolls so a row sits near the top, without moving focus (used by the letter rail). */
     void reveal(View row) {
         int y = ((View) row.getParent()).getTop() + row.getTop() - dp(24);
@@ -165,6 +175,7 @@ class PillList extends ScrollView {
             pill.animate().alpha(1f).setDuration(DURATION).start();
         } else {
             pill.glide(top, h);
+            pill.animate().alpha(1f).setStartDelay(0).setDuration(DURATION).start();
         }
     }
 
