@@ -2,24 +2,28 @@ package com.vibe.tide;
 
 import android.content.Context;
 import android.graphics.Typeface;
-import android.util.SparseArray;
 
-/** Inter, bundled, in the few weights Tide uses: 200 (clock), 400, 500, 600. */
+/** Tide's two typefaces: Instrument Serif for display, Inter Medium for small capitals. */
 final class Font {
-    private static final SparseArray<Typeface> cache = new SparseArray<>();
+    private static Typeface serif, sans;
 
     private Font() {}
 
-    static Typeface inter(Context ctx, int weight) {
-        Typeface t = cache.get(weight);
-        if (t == null) {
-            try {
-                t = Typeface.createFromAsset(ctx.getAssets(), "fonts/inter-" + weight + ".ttf");
-            } catch (RuntimeException e) {
-                t = Typeface.DEFAULT;
-            }
-            cache.put(weight, t);
+    static Typeface serif(Context ctx) {
+        if (serif == null) serif = load(ctx, "fonts/instrument-serif.ttf", Typeface.SERIF);
+        return serif;
+    }
+
+    static Typeface sans(Context ctx) {
+        if (sans == null) sans = load(ctx, "fonts/inter-500.ttf", Typeface.DEFAULT);
+        return sans;
+    }
+
+    private static Typeface load(Context ctx, String path, Typeface fallback) {
+        try {
+            return Typeface.createFromAsset(ctx.getAssets(), path);
+        } catch (RuntimeException e) {
+            return fallback;
         }
-        return t;
     }
 }

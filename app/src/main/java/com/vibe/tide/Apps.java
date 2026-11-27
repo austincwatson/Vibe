@@ -41,14 +41,12 @@ final class Apps {
     /** A pinned home-screen slot: known package names first, then a label search. */
     static final class Pin {
         final String name;
-        final int glyph;
         final String[] packages;
         final String[] labelKeywords;
         final String storeSearch;
 
-        Pin(String name, int glyph, String[] packages, String[] labelKeywords, String storeSearch) {
+        Pin(String name, String[] packages, String[] labelKeywords, String storeSearch) {
             this.name = name;
-            this.glyph = glyph;
             this.packages = packages;
             this.labelKeywords = labelKeywords;
             this.storeSearch = storeSearch;
@@ -56,13 +54,13 @@ final class Apps {
     }
 
     static final Pin[] PINS = {
-        new Pin("Apple TV", R.drawable.g_tv,
+        new Pin("Apple TV",
                 new String[] {"com.apple.atve.amazon.appletv", "com.apple.atve.androidtv.appletv"},
                 new String[] {"apple tv"}, "Apple TV"),
-        new Pin("TBN", R.drawable.g_broadcast,
+        new Pin("TBN",
                 new String[] {"com.tbn.tbnapp", "com.tbn.android", "tv.tbn.app", "org.tbn.tbnapp"},
                 new String[] {"tbn", "trinity broadcasting"}, "TBN"),
-        new Pin("Prime Video", R.drawable.g_play,
+        new Pin("Prime Video",
                 new String[] {"com.amazon.firebat", "com.amazon.avod", "com.amazon.amazonvideo.livingroom"},
                 new String[] {"prime video"}, "Prime Video"),
     };

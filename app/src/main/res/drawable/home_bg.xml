@@ -1,16 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <bitmap android:src="@drawable/bg" android:gravity="fill" android:filter="true" />
-    </item>
-    <!-- Soft scrim: darker at the bottom for the tiles, a touch at the top for the clock. -->
-    <item>
-        <shape>
-            <gradient android:angle="90"
-                android:startColor="#B3000000"
-                android:centerColor="#00000000"
-                android:centerY="0.55"
-                android:endColor="#47000000" />
-        </shape>
-    </item>
-</layer-list>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/bg" android:gravity="fill" android:filter="true" />
