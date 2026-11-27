@@ -140,6 +140,12 @@ class PillList extends ScrollView {
         return null;
     }
 
+    /** Scrolls so a row sits near the top, without moving focus (used by the letter rail). */
+    void reveal(View row) {
+        int y = ((View) row.getParent()).getTop() + row.getTop() - dp(24);
+        smoothScrollTo(0, Math.max(0, y));
+    }
+
     void clear() {
         rows.removeAllViews();
         placed = false;

@@ -21,6 +21,9 @@ final class Ui {
 
     private Ui() {}
 
+    /** Shown in the top-left corner of every screen. */
+    static final String HOUSE = "Watson House";
+
     /** Instrument Serif keeps ~0.31em of empty descent under its numerals. */
     private static final float SERIF_DESCENT = 0.31f;
 
@@ -28,12 +31,15 @@ final class Ui {
         TextView t = base(c, sp);
         t.setTypeface(Font.serif(c));
         t.setLetterSpacing(-0.02f);
+        t.setPadding(0, 0, Math.round(t.getTextSize() * 0.08f), 0);
         return t;
     }
 
     static TextView serifItalic(Context c, float sp) {
         TextView t = base(c, sp);
         t.setTypeface(Font.serifItalic(c));
+        // Italics lean past their advance width; give the last letter room.
+        t.setPadding(0, 0, Math.round(t.getTextSize() * 0.2f), 0);
         return t;
     }
 

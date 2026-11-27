@@ -140,10 +140,47 @@ final class Apps {
         }
     }
 
-    static boolean openSettings(Context ctx) {
+    static final String FIRE_SETTINGS_PKG = "com.amazon.tv.settings.v2";
+
+    /** One row on Tide's Settings screen and the Fire TV screen it opens. */
+    static final class SettingsLink {
+        final String name;
+        final Intent intent;
+
+        SettingsLink(String name, Intent intent) {
+            this.name = name;
+            this.intent = intent;
+        }
+    }
+
+    /**
+     * Fire TV screens a regular app is allowed to open directly. Display and Sounds,
+     * Preferences and Account only open from Amazon's own launcher, so they're reached
+     * through the full Fire TV Settings page instead.
+     */
+    static List<SettingsLink> settingsLinks(Context ctx) {
+        SettingsLink[] all = {
+            new SettingsLink("Network", fireScreen(".tv.network.NetworkActivity")),
+            new SettingsLink("Controllers & Bluetooth", fireScreen(".tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity")),
+            new SettingsLink("Applications", fireScreen(".tv.applications.ApplicationsActivity")),
+            new SettingsLink("Accessibility", new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
+            new SettingsLink("My Fire TV", fireScreen(".tv.device.DeviceActivity")),
+        };
         PackageManager pm = ctx.getPackageManager();
-        Intent fire = pm.getLaunchIntentForPackage("com.amazon.tv.settings.v2");
-        if (fire != null && launch(ctx, fire)) return true;
+        List<SettingsLink> out = new ArrayList<>();
+        for (SettingsLink l : all) {
+            if (pm.resolveActivity(l.intent, 0) != null) out.add(l);
+        }
+        return out;
+    }
+
+    private static Intent fireScreen(String cls) {
+        return new Intent().setClassName(FIRE_SETTINGS_PKG, FIRE_SETTINGS_PKG + cls);
+    }
+
+    /** Amazon's full Settings page, which lives on the stock home screen. */
+    static boolean openFireSettings(Context ctx) {
+        HomeWatcher.allowFor(6000);
         if (launch(ctx, new Intent(Settings.ACTION_SETTINGS))) return true;
         toast(ctx, "Couldn't open Settings");
         return false;

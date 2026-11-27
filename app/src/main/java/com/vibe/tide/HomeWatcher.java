@@ -27,7 +27,15 @@ public class HomeWatcher extends AccessibilityService {
 
     /** Lets the stock home screen stay up for a couple of minutes (opened from All apps). */
     static void pause(Context ctx) {
-        pausedUntil = SystemClock.elapsedRealtime() + PAUSE_MS;
+        allowFor(PAUSE_MS);
+    }
+
+    /**
+     * Fire TV opens its Settings page by passing through the stock home screen, so
+     * opening Settings holds the redirect off just long enough for that hop.
+     */
+    static void allowFor(long ms) {
+        pausedUntil = Math.max(pausedUntil, SystemClock.elapsedRealtime() + ms);
     }
 
     @Override

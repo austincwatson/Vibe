@@ -28,6 +28,8 @@ class ClockView extends View {
         paint.setColor(PillList.CREAM);
         float d = c.getResources().getDisplayMetrics().density;
         paint.setShadowLayer(30 * d, 0, 2 * d, 0x2E000000);
+        // Serif numerals overhang their advance width; leave room so the last digit never clips.
+        setPadding(0, 0, Math.round(paint.getTextSize() * 0.08f), 0);
     }
 
     float textSizePx() { return paint.getTextSize(); }
@@ -55,9 +57,22 @@ class ClockView extends View {
     @Override
     protected void onMeasure(int w, int h) {
         Paint.FontMetrics fm = paint.getFontMetrics();
-        int width = (int) Math.ceil(Math.max(paint.measureText(text), progress < 1f ? paint.measureText(old) : 0));
+        // Size for the widest digits at this length, so the clock never changes width
+        // (and never clips) as the minutes tick over.
+        int width = (int) Math.ceil(Math.max(widest(text), progress < 1f ? widest(old) : 0));
         setMeasuredDimension(width + getPaddingLeft() + getPaddingRight(),
                 (int) Math.ceil(fm.descent - fm.ascent));
+    }
+
+    private float widest(String s) {
+        float best = paint.measureText(s);
+        String digits = "0123456789";
+        for (int d = 0; d < 10; d++) {
+            StringBuilder b = new StringBuilder(s);
+            for (int i = 0; i < b.length(); i++) if (Character.isDigit(b.charAt(i))) b.setCharAt(i, digits.charAt(d));
+            best = Math.max(best, paint.measureText(b.toString()));
+        }
+        return best;
     }
 
     @Override

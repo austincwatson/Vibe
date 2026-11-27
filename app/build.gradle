@@ -10,8 +10,8 @@ android {
         applicationId 'com.vibe.tide'
         minSdk 22          // Fire OS 5 and newer
         targetSdk 34
-        versionCode 5
-        versionName '5.0'
+        versionCode 6
+        versionName '6.0'
     }
 
     signingConfigs {

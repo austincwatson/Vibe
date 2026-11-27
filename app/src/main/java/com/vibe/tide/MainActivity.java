@@ -159,7 +159,11 @@ public class MainActivity extends Activity {
     }
 
     private void openAllApps() {
-        startActivity(new Intent(this, AllAppsActivity.class));
+        open(AllAppsActivity.class);
+    }
+
+    private void open(Class<? extends Activity> screen) {
+        startActivity(new Intent(this, screen));
         overridePendingTransition(R.anim.tide_fade_in, R.anim.tide_fade_out);
     }
 
@@ -174,7 +178,7 @@ public class MainActivity extends Activity {
         screen.addView(content, new FrameLayout.LayoutParams(-1, -1));
         FrameLayout root = content;
 
-        root.addView(Ui.meta(this, "tide"), Ui.corner(this, Gravity.TOP | Gravity.START));
+        root.addView(Ui.meta(this, Ui.HOUSE), Ui.corner(this, Gravity.TOP | Gravity.START));
         hint = Ui.meta(this, "☰  set as home");
         root.addView(hint, Ui.corner(this, Gravity.TOP | Gravity.END));
 
@@ -186,8 +190,11 @@ public class MainActivity extends Activity {
         date.setAlpha(0.78f);
         left.addView(clock);
         left.addView(date, Ui.under(this, clock.textSizePx(), 14, 8));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.START);
+        // The column spans everything left of the app list, so a wide time like 10:37
+        // is never cut down to the width of the date line beneath it.
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL | Gravity.START);
         lp.leftMargin = Ui.dp(this, 58);
+        lp.rightMargin = Ui.dp(this, 300 + 64 + 24);
         root.addView(left, lp);
 
         // Apps, right.
@@ -198,7 +205,7 @@ public class MainActivity extends Activity {
             if (i == 0) firstRow = row;
         }
         list.divider();
-        list.add("Settings", true, () -> Ui.launchAway(this, content, () -> Apps.openSettings(this)));
+        list.add("Settings", true, () -> open(SettingsActivity.class));
         list.add("All Apps", true, this::openAllApps);
         FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(Ui.dp(this, 300), -1, Gravity.END);
         rp.setMargins(0, Ui.dp(this, 80), Ui.dp(this, 64), Ui.dp(this, 80));
