@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.vibe.tide'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.vibe.tide'
+        minSdk 22          // Fire OS 5 and newer
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        // Fixed key committed to the repo so every build can install over the
+        // last one. This is a personal sideloaded launcher, not a store app.
+        tide {
+            storeFile file('tide.keystore')
+            storePassword 'tidelauncher'
+            keyAlias 'tide'
+            keyPassword 'tidelauncher'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.tide
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

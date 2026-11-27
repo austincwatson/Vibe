@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watcher_desc">Opens Tide whenever you press the Home button, instead of the stock Fire TV home screen. Tide reads nothing on screen. It only notices when the stock home screen opens.</string>
+</resources>

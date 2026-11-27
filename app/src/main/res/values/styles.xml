@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Tide" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <!-- The photo is the window background, so it shows the instant Tide opens. -->
+        <item name="android:windowBackground">@drawable/home_bg</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:windowAnimationStyle">@style/TideAnim</item>
+    </style>
+    <style name="TideAnim" parent="android:Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@android:anim/fade_in</item>
+        <item name="android:taskToFrontEnterAnimation">@android:anim/fade_in</item>
+    </style>
+</resources>
