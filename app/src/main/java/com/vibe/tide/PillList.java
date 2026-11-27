@@ -25,6 +25,9 @@ class PillList extends ScrollView {
     static final int INK = 0xFF2A2219;
     static final Interpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
     static final int DURATION = 300;
+    /** Spring-like settle for the pill, close to an iPhone sheet. */
+    static final Interpolator SPRING = new PathInterpolator(0.32f, 0.72f, 0f, 1f);
+    static final int GLIDE = 460;
 
     private final LinearLayout rows;
     private final Pill pill;
@@ -78,7 +81,7 @@ class PillList extends ScrollView {
         open.setAlpha(0f);
         row.addView(open, new LinearLayout.LayoutParams(-2, -2));
 
-        row.setOnClickListener(x -> onClick.run());
+        row.setOnClickListener(x -> press(onClick));
         row.setOnFocusChangeListener((x, has) -> {
             if (has) slideTo(row);
             ValueAnimator a = ValueAnimator.ofObject(new ArgbEvaluator(),
@@ -91,6 +94,35 @@ class PillList extends ScrollView {
         });
         rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return row;
+    }
+
+    /** The pill gives a small squeeze, then the action runs. */
+    private void press(final Runnable then) {
+        pill.setPivotX(pill.getWidth() / 2f);
+        pill.setPivotY(pill.centerY());
+        pill.animate().scaleX(0.965f).scaleY(0.965f).setDuration(110).setInterpolator(EASE)
+                .withEndAction(() -> {
+                    pill.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(SPRING).start();
+                    then.run();
+                }).start();
+    }
+
+    /** Rows drift in from the right one after another; the pill fades in last. */
+    void enter() {
+        float d = getResources().getDisplayMetrics().density;
+        int n = 0;
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            View r = rows.getChildAt(i);
+            r.animate().cancel();
+            r.setAlpha(0f);
+            r.setTranslationX(18 * d);
+            r.animate().alpha(1f).translationX(0).setStartDelay(200 + 60L * n)
+                    .setDuration(750).setInterpolator(EASE).start();
+            if (r.isFocusable()) n++;
+        }
+        pill.animate().cancel();
+        pill.setAlpha(0f);
+        pill.animate().alpha(1f).setStartDelay(420).setDuration(500).setInterpolator(EASE).start();
     }
 
     void divider() {
@@ -145,6 +177,8 @@ class PillList extends ScrollView {
             setAlpha(0f);
         }
 
+        float centerY() { return top + height / 2f; }
+
         void set(float t, float h) {
             top = t;
             height = h;
@@ -155,8 +189,8 @@ class PillList extends ScrollView {
             if (anim != null) anim.cancel();
             final float t0 = top, h0 = height;
             anim = ValueAnimator.ofFloat(0f, 1f);
-            anim.setDuration(DURATION);
-            anim.setInterpolator(EASE);
+            anim.setDuration(GLIDE);
+            anim.setInterpolator(SPRING);
             anim.addUpdateListener(a -> {
                 float f = (float) a.getAnimatedValue();
                 set(t0 + (t - t0) * f, h0 + (h - h0) * f);

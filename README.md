@@ -8,7 +8,16 @@ suggestions. It's plain Java with no libraries, so it opens instantly. It's plai
 large Instrument Serif numerals, with the date in italic below it ("Friday, the twenty-seventh"). On
 the right, the apps are set in large Inter for easy reading at a distance. A cream pill slides behind
 the selected app, and its text darkens as the pill arrives. All Apps uses the same layout,
-with a serif title and a scrolling list. Fonts: Instrument Serif and Inter (SIL Open Font
+with a serif title and a scrolling list.
+
+**Motion:** when home appears, the clock rises into place, the date follows, and the apps drift in
+one after another. The pill glides with a spring-like settle and gives a small squeeze when you press OK.
+The screen then brightens, grows slightly, and fades into the app. When the minute changes, only the
+digits that changed roll. The gradient drifts very slowly behind everything while the grain stays
+still. That drift steps a fraction of a pixel a few times a second, so it costs the TV almost
+nothing, and it stops if you turn animations off in the Fire TV's accessibility settings.
+
+Fonts: Instrument Serif and Inter (SIL Open Font
 License, see `app/src/main/assets/fonts/`).
 
 ## Install (takes about 5 minutes, all with the TV remote)

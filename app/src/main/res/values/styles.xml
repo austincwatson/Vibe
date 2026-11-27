@@ -7,8 +7,13 @@
         <item name="android:windowAnimationStyle">@style/TideAnim</item>
     </style>
     <style name="TideAnim" parent="android:Animation.Activity">
-        <item name="android:activityOpenEnterAnimation">@android:anim/fade_in</item>
-        <item name="android:taskToFrontEnterAnimation">@android:anim/fade_in</item>
-        <item name="android:activityCloseExitAnimation">@android:anim/fade_out</item>
+        <!-- Both screens share one background, so a plain crossfade is seamless;
+             each screen's own entrance supplies the movement. -->
+        <item name="android:activityOpenEnterAnimation">@anim/tide_fade_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/tide_fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/tide_fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/tide_fade_out</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/tide_fade_in</item>
+        <item name="android:taskToFrontExitAnimation">@anim/tide_fade_out</item>
     </style>
 </resources>

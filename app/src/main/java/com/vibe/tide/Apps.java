@@ -140,19 +140,21 @@ final class Apps {
         }
     }
 
-    static void openSettings(Context ctx) {
+    static boolean openSettings(Context ctx) {
         PackageManager pm = ctx.getPackageManager();
         Intent fire = pm.getLaunchIntentForPackage("com.amazon.tv.settings.v2");
-        if (fire != null && launch(ctx, fire)) return;
-        if (launch(ctx, new Intent(Settings.ACTION_SETTINGS))) return;
+        if (fire != null && launch(ctx, fire)) return true;
+        if (launch(ctx, new Intent(Settings.ACTION_SETTINGS))) return true;
         toast(ctx, "Couldn't open Settings");
+        return false;
     }
 
     /** Pin isn't installed: jump to the Appstore search for it. */
-    static void openStore(Context ctx, Pin pin) {
+    static boolean openStore(Context ctx, Pin pin) {
         Uri amzn = Uri.parse("amzn://apps/android?s=" + Uri.encode(pin.storeSearch));
-        if (launch(ctx, new Intent(Intent.ACTION_VIEW, amzn))) return;
+        if (launch(ctx, new Intent(Intent.ACTION_VIEW, amzn))) return true;
         toast(ctx, pin.name + " isn't installed");
+        return false;
     }
 
     static void toast(Context ctx, String msg) {

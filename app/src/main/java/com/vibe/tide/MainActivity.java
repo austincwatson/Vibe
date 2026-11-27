@@ -37,15 +37,18 @@ public class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private TextView clock, date, hint;
+    private ClockView clock;
+    private TextView date, hint;
     private PillList list;
+    private FrameLayout content;
+    private Ui.Drift drift;
     private View firstRow;
     private Apps.App[] apps = new Apps.App[Apps.PINS.length];
     private boolean dirty = true;
     private boolean resumed;
 
     private final BroadcastReceiver tick = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { updateClock(); }
+        @Override public void onReceive(Context c, Intent i) { updateClock(true); }
     };
 
     private final BroadcastReceiver packages = new BroadcastReceiver() {
@@ -73,7 +76,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
-        updateClock();
+        updateClock(false);
+        Ui.restore(content);
+        Ui.rise(clock, 0, 1f);
+        Ui.rise(date, 120, 0.78f);
+        list.enter();
+        drift.start();
         IntentFilter tf = new IntentFilter(Intent.ACTION_TIME_TICK);
         tf.addAction(Intent.ACTION_TIME_CHANGED);
         tf.addAction(Intent.ACTION_TIMEZONE_CHANGED);
@@ -87,6 +95,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        drift.stop();
         try { unregisterReceiver(tick); } catch (IllegalArgumentException ignored) {}
     }
 
@@ -139,20 +148,31 @@ public class MainActivity extends Activity {
     }
 
     private void openPin(int i) {
-        Apps.Pin pin = Apps.PINS[i];
-        Apps.App a = apps[i];
-        if (a == null) Apps.openStore(this, pin);
-        else if (!Apps.launch(this, a.launch)) Apps.toast(this, "Couldn't open " + pin.name);
+        final Apps.Pin pin = Apps.PINS[i];
+        final Apps.App a = apps[i];
+        Ui.launchAway(this, content, () -> {
+            if (a == null) return Apps.openStore(this, pin);
+            if (Apps.launch(this, a.launch)) return true;
+            Apps.toast(this, "Couldn't open " + pin.name);
+            return false;
+        });
     }
 
     private void openAllApps() {
         startActivity(new Intent(this, AllAppsActivity.class));
+        overridePendingTransition(R.anim.tide_fade_in, R.anim.tide_fade_out);
     }
 
     // ---------------------------------------------------------------- ui
 
     private View buildUi() {
-        FrameLayout root = new FrameLayout(this);
+        // The backdrop drifts underneath; everything else lives in one content layer
+        // so opening an app can fade it while the gradient stays put.
+        FrameLayout screen = new FrameLayout(this);
+        drift = Ui.backdrop(screen);
+        content = new FrameLayout(this);
+        screen.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout root = content;
 
         root.addView(Ui.meta(this, "tide"), Ui.corner(this, Gravity.TOP | Gravity.START));
         hint = Ui.meta(this, "☰  set as home");
@@ -161,11 +181,11 @@ public class MainActivity extends Activity {
         // Clock and date, left.
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
-        clock = Ui.serif(this, 232);
+        clock = new ClockView(this, 232);
         date = Ui.serifItalic(this, 30);
         date.setAlpha(0.78f);
         left.addView(clock);
-        left.addView(date, Ui.under(this, clock, 14, 8));
+        left.addView(date, Ui.under(this, clock.textSizePx(), 14, 8));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.START);
         lp.leftMargin = Ui.dp(this, 58);
         root.addView(left, lp);
@@ -178,18 +198,18 @@ public class MainActivity extends Activity {
             if (i == 0) firstRow = row;
         }
         list.divider();
-        list.add("Settings", true, () -> Apps.openSettings(this));
+        list.add("Settings", true, () -> Ui.launchAway(this, content, () -> Apps.openSettings(this)));
         list.add("All Apps", true, this::openAllApps);
         FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(Ui.dp(this, 300), -1, Gravity.END);
         rp.setMargins(0, Ui.dp(this, 80), Ui.dp(this, 64), Ui.dp(this, 80));
         root.addView(list, rp);
-        return root;
+        return screen;
     }
 
-    private void updateClock() {
+    private void updateClock(boolean animate) {
         Calendar now = Calendar.getInstance();
         boolean h24 = DateFormat.is24HourFormat(this);
-        clock.setText(new SimpleDateFormat(h24 ? "H:mm" : "h:mm", Locale.getDefault()).format(now.getTime()));
+        clock.setText(new SimpleDateFormat(h24 ? "H:mm" : "h:mm", Locale.getDefault()).format(now.getTime()), animate);
         date.setText(Ui.longDate(now));
     }
 
