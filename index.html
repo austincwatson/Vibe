@@ -372,7 +372,7 @@ function initAudio(){
   const len=ac.sampleRate*7|0,ir=ac.createBuffer(2,len,ac.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(R()*2-1)*(1-i/len)**2.4}
   M.rev=G(1);const cvn=ac.createConvolver();cvn.buffer=ir;const rlp=ac.createBiquadFilter();rlp.frequency.value=3000;M.revOut=G(.5);M.rev.connect(cvn);cvn.connect(rlp);rlp.connect(M.revOut);M.revOut.connect(M.tone);
   M.dly=G(1);M.dl=ac.createDelay(3);M.dl.delayTime.value=.5;const fb=G(.5),dlp=ac.createBiquadFilter();dlp.frequency.value=2000;const dhp=ac.createBiquadFilter();dhp.type='highpass';dhp.frequency.value=250;
-  M.dly.connect(M.dl);M.dl.connect(dlp);dlp.connect(dhp);dhp.connect(fb);fb.connect(M.dl);dhp.connect(M.bus);dhp.connect(M.rev);
+  M.dly.connect(M.dl);M.dl.connect(dlp);dlp.connect(dhp);dhp.connect(fb);fb.connect(M.dl);M.dlyOut=G(1);dhp.connect(M.dlyOut);M.dlyOut.connect(M.bus);M.dlyOut.connect(M.rev);
   // ensemble chorus (stereo, very shallow) for keys, pads and voices
   M.cho=G(1);M.cho.connect(G(.75)).connect(M.bus);
   [[.0115,.43,-.75],[.0165,.51,.75]].forEach(([dt,rate,pan])=>{const d=ac.createDelay(.05);d.delayTime.value=dt;const l=ac.createOscillator();l.frequency.value=rate;const lg=G(.0007);l.connect(lg);lg.connect(d.delayTime);l.start();
@@ -467,7 +467,7 @@ function makeMotif(){const n=2+Math.floor(R()*3),grid=[0,6,8,12,16,20,22,24];let
   let d=C.mood==='shade'?pick([-1,1,4]):pick([0,1,2,3]);return pos.map((s,i)=>{if(i)d=clamp(d+pick([-1,-1,1,1,0,2,-2]),-2,7);return{s,d,l:clamp((pos[i+1]??32)-s,4,12)}})}
 function newSection(bar){
   P=derive();applyP();const first=C.sec===0;C.sec++;C.secStart=bar;C.secLen=P.gustRate>.4?8:16;C.R0=P.R0;C.sc=MODES[P.mode];C.leadT=pick(['flute','soft','soft']);
-  const PL=PROGS[P.mood],prog=R()<.55?PL[Math.floor(C.pr()*PL.length)]:pick(PL);C.mood=P.mood;C.reg=P.reg;
+  const PL0=PROGS[P.mood],PL=first?PL0.filter(p=>p[0]===(P.mood==='bright'?0:5)):PL0,prog=R()<.55?PL[Math.floor(C.pr()*PL.length)]:pick(PL);C.mood=P.mood;C.reg=P.reg;
   C.pent=PENT.major;
   C.chords=prog.map(deg=>{const ten=false,ds=[deg,deg+2,deg+4];if(R()<.2)ds.push(deg+8);const v=voiceLead(ds.map(d=>((sn(d)%12)+12)%12),C.prevV);C.prevV=v;return{deg,ten,voicing:v}});
   if(C.motifs.length&&R()<.35)C.motif=pick(C.motifs);else{C.motif=makeMotif();C.motifs.push(C.motif);if(C.motifs.length>3)C.motifs.shift()}
@@ -528,11 +528,19 @@ function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='pla
     w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,44100,true);v.setUint32(28,88200,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
     silent=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));silent.loop=true}
   silent.play().catch(()=>{})}
-async function listen(){if(!S.place)return;if(!ac)initAudio();unlock();try{await ac.resume()}catch(e){}running=true;begin();
+async function listen(){if(!S.place)return;if(!ac)initAudio();unlock();try{await ac.resume()}catch(e){}running=true;clearTimeout(travelT);begin();{const t=ac.currentTime;M.bus.gain.cancelScheduledValues(t);M.bus.gain.setValueAtTime(1,t);M.dlyOut.gain.cancelScheduledValues(t);M.dlyOut.gain.setValueAtTime(1,t);M.revOut.gain.cancelScheduledValues(t);M.revOut.gain.setValueAtTime(P.rev,t)}
   M.out.gain.cancelScheduledValues(ac.currentTime);M.out.gain.setTargetAtTime(VOL,ac.currentTime,1.2);ui()}
 function pause(){running=false;clearInterval(schedT);M.out.gain.cancelScheduledValues(ac.currentTime);M.out.gain.setTargetAtTime(0,ac.currentTime,.6);if(silent)silent.pause();setTimeout(()=>{if(!running)ac.suspend()},3000);ui()}
-let travelT;function travel(){viz.tune=1.8;const t=ac.currentTime;M.out.gain.cancelScheduledValues(t);M.out.gain.setTargetAtTime(0,t,.45);clearInterval(schedT);clearTimeout(travelT);
-  travelT=setTimeout(()=>{if(!running)return;begin();M.out.gain.setTargetAtTime(VOL,ac.currentTime,1.4)},1900)}
+let travelT;
+const ramp=(p,t,from,to,d)=>{p.cancelScheduledValues(t);p.setValueAtTime(from,t);p.linearRampToValueAtTime(to,t+d)};
+function bridge(m,t){const a=G(),lp=ac.createBiquadFilter();lp.frequency.value=900;lp.connect(a);
+  O('sine',hz(m),t,t+8.5,lp);O('sine',hz(m+12),t,t+8.5,lp).detune.value=4;const g3=G(.3);g3.connect(lp);O('triangle',hz(m),t,t+8.5,g3);
+  a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.055,t+2.2);a.gain.setValueAtTime(.055,t+3.8);a.gain.linearRampToValueAtTime(0,t+8);a.connect(M.tone)}
+function travel(){viz.tune=2.4;const t=ac.currentTime,old=C&&C.chord?C.chord.voicing.map(m=>((m%12)+12)%12):[];clearInterval(schedT);clearTimeout(travelT);
+  ramp(M.bus.gain,t,M.bus.gain.value,0,2.4);ramp(M.revOut.gain,t,M.revOut.gain.value,0,3);ramp(M.dlyOut.gain,t,M.dlyOut.gain.value,0,2);
+  const NP=derive(),sc=MODES.ionian,h=NP.mood==='bright'?0:5,np=[0,2,4].map(i=>(NP.R0+sc[(h+i)%7])%12);let pc=np.find(x=>old.includes(x));if(pc==null)pc=np[0];
+  bridge(fit(48+pc,55,67),t+.2);
+  travelT=setTimeout(()=>{if(!running)return;begin();const t2=ac.currentTime;ramp(M.bus.gain,t2,0,1,3);ramp(M.revOut.gain,t2,0,P.rev,3.5);ramp(M.dlyOut.gain,t2,0,1,3)},3300)}
 function ui(){const b=$('#play');b.classList.toggle('on',running);b.querySelector('.kl').textContent=running?'Playing':'Listen';b.setAttribute('aria-label',running?'Pause':'Listen');$('#tapnote').textContent=running?'Tap circle to pause':'Tap circle to listen';hint()}
 $('#play').onclick=()=>running?pause():listen();
 
