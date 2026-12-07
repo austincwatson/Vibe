@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Weather Station</title>
 <style>
 /* VOICE: quiet, technical, printed; a liner note for the sky
@@ -54,6 +54,7 @@ body[data-view=globe] .dial{touch-action:none;cursor:grab}
 .ring{opacity:.6}
 #arrow{transition:transform 1.5s,opacity .4s}
 body[data-view=globe] #arrow{opacity:0}
+body[data-view=globe] #needle{display:none}
 .cap{display:flex;justify-content:space-between;gap:12px}
 #hint{color:var(--hot)}
 </style>
@@ -295,9 +296,9 @@ const fmtLL=(la,lo)=>`${Math.abs(la).toFixed(1)}°${la>=0?'N':'S'} ${Math.abs(lo
 const same=(a,b)=>a&&b&&a.name===b.name&&Math.abs(a.lat-b.lat)<.05&&Math.abs(a.lon-b.lon)<.05;
 
 async function go(p){
-  prep(p);S.place=p;S.W=estimate(p);S.sun=sunInfo(p);
+  const prev=S.place;prep(p);S.place=p;S.W=estimate(p);S.sun=sunInfo(p);
   S.recents=[p,...S.recents.filter(x=>!same(x,p))].slice(0,6);save();
-  render();aim(p);if(running)travel();
+  render();aim(p);if(prev)tuneVis(prev,p);if(running)travel();
   const lw=await live(p);if(lw&&S.place===p){S.W=lw;S.sun=sunInfo(p);render();if(running){P=derive();applyP()}}
 }
 setInterval(async()=>{if(!S.place)return;const lw=await live(S.place);S.W=lw||estimate(S.place);S.sun=sunInfo(S.place);render();if(running){P=derive();applyP()}},10*60*1000);
@@ -367,10 +368,10 @@ function initAudio(){
   M.tone=ac.createBiquadFilter();M.tone.type='lowpass';M.tone.frequency.value=5000;M.tone.Q.value=.2;
   const warm=ac.createBiquadFilter();warm.type='lowshelf';warm.frequency.value=180;warm.gain.value=3;
   const sh=ac.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(x*1.5)/Math.tanh(1.5)}sh.curve=cv;
-  M.bus=G(1);M.bus.connect(sh);sh.connect(warm);warm.connect(M.tone);M.tone.connect(M.comp);M.comp.connect(M.out);M.out.connect(ac.destination);
+  M.bus=G(1);M.bus.connect(sh);M.rhp=ac.createBiquadFilter();M.rhp.type='highpass';M.rhp.frequency.value=10;M.rhp.Q.value=.6;M.rlp=ac.createBiquadFilter();M.rlp.frequency.value=20000;M.rlp.Q.value=.6;sh.connect(warm);warm.connect(M.rhp);M.rhp.connect(M.rlp);M.rlp.connect(M.tone);M.tone.connect(M.comp);M.comp.connect(M.out);M.out.connect(ac.destination);
   M.an=ac.createAnalyser();M.an.fftSize=512;M.out.connect(M.an);M.ab=new Uint8Array(512);
   const len=ac.sampleRate*7|0,ir=ac.createBuffer(2,len,ac.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(R()*2-1)*(1-i/len)**2.4}
-  M.rev=G(1);const cvn=ac.createConvolver();cvn.buffer=ir;const rlp=ac.createBiquadFilter();rlp.frequency.value=3000;M.revOut=G(.5);M.rev.connect(cvn);cvn.connect(rlp);rlp.connect(M.revOut);M.revOut.connect(M.tone);
+  M.rev=G(1);const cvn=ac.createConvolver();cvn.buffer=ir;const rlp=ac.createBiquadFilter();rlp.frequency.value=3000;M.revOut=G(.5);M.rev.connect(cvn);cvn.connect(rlp);rlp.connect(M.revOut);M.revOut.connect(M.rhp);
   M.dly=G(1);M.dl=ac.createDelay(3);M.dl.delayTime.value=.5;const fb=G(.5),dlp=ac.createBiquadFilter();dlp.frequency.value=2000;const dhp=ac.createBiquadFilter();dhp.type='highpass';dhp.frequency.value=250;
   M.dly.connect(M.dl);M.dl.connect(dlp);dlp.connect(dhp);dhp.connect(fb);fb.connect(M.dl);M.dlyOut=G(1);dhp.connect(M.dlyOut);M.dlyOut.connect(M.bus);M.dlyOut.connect(M.rev);
   // ensemble chorus (stereo, very shallow) for keys, pads and voices
@@ -528,19 +529,31 @@ function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='pla
     w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,44100,true);v.setUint32(28,88200,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
     silent=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));silent.loop=true}
   silent.play().catch(()=>{})}
-async function listen(){if(!S.place)return;if(!ac)initAudio();unlock();try{await ac.resume()}catch(e){}running=true;clearTimeout(travelT);begin();{const t=ac.currentTime;M.bus.gain.cancelScheduledValues(t);M.bus.gain.setValueAtTime(1,t);M.dlyOut.gain.cancelScheduledValues(t);M.dlyOut.gain.setValueAtTime(1,t);M.revOut.gain.cancelScheduledValues(t);M.revOut.gain.setValueAtTime(P.rev,t)}
+async function listen(){if(!S.place)return;if(!ac)initAudio();unlock();try{await ac.resume()}catch(e){}running=true;clearTimeout(travelT);begin();{const t=ac.currentTime;M.bus.gain.cancelScheduledValues(t);M.bus.gain.setValueAtTime(1,t);M.dlyOut.gain.cancelScheduledValues(t);M.dlyOut.gain.setValueAtTime(1,t);M.revOut.gain.cancelScheduledValues(t);M.revOut.gain.setValueAtTime(P.rev,t);M.rhp.frequency.cancelScheduledValues(t);M.rhp.frequency.setValueAtTime(10,t);M.rlp.frequency.cancelScheduledValues(t);M.rlp.frequency.setValueAtTime(20000,t)}
   M.out.gain.cancelScheduledValues(ac.currentTime);M.out.gain.setTargetAtTime(VOL,ac.currentTime,1.2);ui()}
 function pause(){running=false;clearInterval(schedT);M.out.gain.cancelScheduledValues(ac.currentTime);M.out.gain.setTargetAtTime(0,ac.currentTime,.6);if(silent)silent.pause();setTimeout(()=>{if(!running)ac.suspend()},3000);ui()}
 let travelT;
 const ramp=(p,t,from,to,d)=>{p.cancelScheduledValues(t);p.setValueAtTime(from,t);p.linearRampToValueAtTime(to,t+d)};
 function bridge(m,t){const a=G(),lp=ac.createBiquadFilter();lp.frequency.value=900;lp.connect(a);
   O('sine',hz(m),t,t+8.5,lp);O('sine',hz(m+12),t,t+8.5,lp).detune.value=4;const g3=G(.3);g3.connect(lp);O('triangle',hz(m),t,t+8.5,g3);
-  a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.055,t+2.2);a.gain.setValueAtTime(.055,t+3.8);a.gain.linearRampToValueAtTime(0,t+8);a.connect(M.tone)}
-function travel(){viz.tune=2.4;const t=ac.currentTime,old=C&&C.chord?C.chord.voicing.map(m=>((m%12)+12)%12):[];clearInterval(schedT);clearTimeout(travelT);
-  ramp(M.bus.gain,t,M.bus.gain.value,0,2.4);ramp(M.revOut.gain,t,M.revOut.gain.value,0,3);ramp(M.dlyOut.gain,t,M.dlyOut.gain.value,0,2);
+  a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.035,t+2.2);a.gain.setValueAtTime(.035,t+3.8);a.gain.linearRampToValueAtTime(0,t+8);a.connect(M.tone)}
+const TUNE=3.4,FM=p=>87.5+Math.round(((p.lon+180)/360)*204)/10,FA=f=>-140+(f-87.5)/20.5*280;let tuneT;
+function tuneVis(a,b){const f0=FM(a),f1=FM(b);viz.na0=FA(f0);viz.na1=FA(f1);viz.tune=TUNE;clearTimeout(tuneT);
+  $('#hint').textContent=`Tuning ${f0.toFixed(1)} → ${f1.toFixed(1)}`;tuneT=setTimeout(()=>{$('#hint').textContent=`${f1.toFixed(1)} FM`;tuneT=setTimeout(hint,2600)},TUNE*1000)}
+function radioStatic(t){const s=ac.createBufferSource();s.buffer=M.noise;s.loop=true;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.Q.value=1.3;
+  bp.frequency.setValueAtTime(900,t);bp.frequency.exponentialRampToValueAtTime(2600,t+1.6);bp.frequency.exponentialRampToValueAtTime(1300,t+3.2);
+  const g=G();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.028,t+1);g.gain.linearRampToValueAtTime(.022,t+2.8);g.gain.linearRampToValueAtTime(0,t+4.3);
+  s.connect(bp);bp.connect(g);g.connect(M.tone);s.start(t,R());s.stop(t+4.5);
+  [1.05,1.95].forEach(o=>{const r=48+Math.floor(R()*12),st=t+o+R()*.2,bp2=ac.createBiquadFilter();bp2.type='bandpass';bp2.frequency.value=900+R()*500;bp2.Q.value=2.5;const g2=G();
+    g2.gain.setValueAtTime(0,st);g2.gain.linearRampToValueAtTime(.03,st+.18);g2.gain.linearRampToValueAtTime(0,st+.55);bp2.connect(g2);g2.connect(M.tone);[0,4,7,12].forEach(i=>O('triangle',hz(r+i),st,st+.6,bp2))})}
+function travel(){const t=ac.currentTime,old=C&&C.chord?C.chord.voicing.map(m=>((m%12)+12)%12):[];clearInterval(schedT);clearTimeout(travelT);
+  ramp(M.bus.gain,t,M.bus.gain.value,0,1.8);ramp(M.revOut.gain,t,M.revOut.gain.value,0,2.2);ramp(M.dlyOut.gain,t,M.dlyOut.gain.value,0,1.6);
+  [[M.rhp.frequency,700],[M.rlp.frequency,2000]].forEach(([p,v])=>{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.exponentialRampToValueAtTime(v,t+1.2)});
+  radioStatic(t);
   const NP=derive(),sc=MODES.ionian,h=NP.mood==='bright'?0:5,np=[0,2,4].map(i=>(NP.R0+sc[(h+i)%7])%12);let pc=np.find(x=>old.includes(x));if(pc==null)pc=np[0];
   bridge(fit(48+pc,55,67),t+.2);
-  travelT=setTimeout(()=>{if(!running)return;begin();const t2=ac.currentTime;ramp(M.bus.gain,t2,0,1,3);ramp(M.revOut.gain,t2,0,P.rev,3.5);ramp(M.dlyOut.gain,t2,0,1,3)},3300)}
+  travelT=setTimeout(()=>{if(!running)return;begin();const t2=ac.currentTime;ramp(M.bus.gain,t2,0,1,2.5);ramp(M.revOut.gain,t2,0,P.rev,3.5);ramp(M.dlyOut.gain,t2,0,1,3);
+    [[M.rhp.frequency,10],[M.rlp.frequency,20000]].forEach(([p,v])=>{p.cancelScheduledValues(t2);p.setValueAtTime(p.value,t2);p.exponentialRampToValueAtTime(v,t2+3.5)})},3300)}
 function ui(){const b=$('#play');b.classList.toggle('on',running);b.querySelector('.kl').textContent=running?'Playing':'Listen';b.setAttribute('aria-label',running?'Pause':'Listen');$('#tapnote').textContent=running?'Tap circle to pause':'Tap circle to listen';hint()}
 $('#play').onclick=()=>running?pause():listen();
 
@@ -548,7 +561,7 @@ $('#play').onclick=()=>running?pause():listen();
 const ring=$('#ring');{let s='<circle cx="100" cy="100" r="97" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width=".6"/>';
   for(let i=0;i<72;i++){const a=i/72*Math.PI*2,l=i%6?3:6;s+=`<line x1="${100+Math.sin(a)*96}" y1="${100-Math.cos(a)*96}" x2="${100+Math.sin(a)*(96-l)}" y2="${100-Math.cos(a)*(96-l)}" stroke="currentColor" stroke-opacity=".7" stroke-width="${i%6?.4:.8}"/>`}
   [].forEach(([t,d])=>{const a=d*RAD;s+=`<text x="${100+Math.sin(a)*103.5}" y="${100-Math.cos(a)*103.5+2}" font-size="6" text-anchor="middle" fill="currentColor" fill-opacity=".7" font-family="MG" font-weight="700">${t}</text>`});
-  ring.innerHTML=s+'<path id="arrow" d="M100 4 L103.5 11 L96.5 11 Z" fill="#ff4d00" style="transform-origin:100px 100px"/>'}
+  ring.innerHTML=s+'<path id="arrow" d="M100 4 L103.5 11 L96.5 11 Z" fill="#ff4d00" style="transform-origin:100px 100px"/><g id="needle" style="transform-origin:100px 100px;opacity:0;transition:opacity .6s"><line x1="100" y1="1" x2="100" y2="18" stroke="#ff4d00" stroke-width="1.4"/><circle cx="100" cy="1" r="1.6" fill="#ff4d00"/></g>'}
 const cv=$('#cv'),g2=cv.getContext('2d'),LED=[255,77,0];let INK=[46,45,42],PAPER=[226,223,215];
 let view='pattern',NPX=84,img=g2.createImageData(84,84);
 const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
@@ -574,12 +587,15 @@ function drawPattern(D,dt){
     freq=12+pc*1.3+Math.max(-10,w.temp)*.3,cl=w.cloud/100,arms=3+pc%4,tune=viz.tune>0,persist=slow?0:clamp((vp.rev-.3)*1.5,0,.88);
   phase+=dt*spd*2;viz.tune=Math.max(0,viz.tune-dt);
   if(!prevBuf.a||prevBuf.n!==N){prevBuf.a=new Float32Array(N*N);prevBuf.n=N}
+  const tp=tune?1-viz.tune/TUNE:1;
+  if(tune){const e=tp<.88?(1-Math.cos(Math.PI*tp/.88))/2:1+Math.sin((tp-.88)/.12*Math.PI*2)*.02*(1-tp)/.12;$('#needle').style.transform=`rotate(${viz.na0+(viz.na1-viz.na0)*e}deg)`;$('#needle').style.opacity=1}else $('#needle').style.opacity=0;
   const now=ac?ac.currentTime:0,life=vp.rev*6;viz.notes=viz.notes.filter(s=>now-s.at<life);
   const sp=viz.notes.filter(s=>now>=s.at).map(s=>{const a=s.pc/12*Math.PI*2-Math.PI/2,rr=clamp(.12+(s.o-5)*.07,.08,.36),age=now-s.at;return{x:Math.cos(a)*rr,y:Math.sin(a)*rr,rad:age*.11,amp:Math.exp(-age/(vp.rev*2.2))*.55}});
   if(w.precip>0&&R()<w.precip*(w.snow?.5:.35))drops.push({x:R()*N,y:-2,v:w.snow?5+R()*5:18+R()*14,s:w.snow});
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const nx=x/N-.5,ny=y/N-.5,r=Math.hypot(nx,ny),k=y*N+x,i=k*4;if(r>.5){D[i+3]=0;continue}
-    let val;if(tune&&R()<viz.tune*.6)val=R();else{
-      const u=nx*ct+ny*st,vv=-nx*st+ny*ct,row=Math.floor((vv+.75)*rows),ang=Math.atan2(ny,nx);
+    let val,locked=true,nxs=nx;if(tune){locked=tp>.5&&y/N<(tp-.5)*2;if(!locked){const tear=tp<.5?tp*2:1;nxs=nx+((hash2(y*.37,Math.floor(TT*14))-.5)*.5+TT*1.5)*tear}}
+    if(tune&&!locked&&R()<(tp<.5?tp*1.7:.85))val=R();else{
+      const u=nxs*ct+ny*st,vv=-nxs*st+ny*ct,row=Math.floor((vv+.75)*rows),ang=Math.atan2(ny,nx);
       const bands=Math.sin(u*freq+phase+noise(row*.7+viz.chord,TT*.12)*7)*.5+.5;let fl=bands,mix=0;
       if(V.mode==='rings'){fl=.5+.5*Math.sin(r*freq*2.2-phase*1.4+noise(Math.cos(ang)*2+3,Math.sin(ang)*2+TT*.08)*2.5);mix=.4}
       else if(V.mode==='plaid'){fl=.5+.5*Math.sin(vv*freq*.8-phase*.7+noise(Math.floor((u+.75)*rows)*.7,TT*.1)*5);mix=.38}
@@ -589,8 +605,8 @@ function drawPattern(D,dt){
       val=val*(1-cl*.5)+noise(nx*3.5+TT*.04*spd,ny*3.5+row*.02)*cl*.5;
       val+=rms*1.6*Math.sin(r*34-TT*3)+viz.gust*.25*Math.sin(r*20-TT*6)+viz.kick*.2*(1-r*2);
       for(const s of sp){const d=Math.hypot(nx-s.x,ny-s.y)-s.rad;val+=s.amp*Math.exp(-d*d*900)}}
-    val=val*(1-persist)+prevBuf.a[k]*persist;prevBuf.a[k]=val;
-    put(D,i,(val>screenT(V.scr,x,y))===day?PAPER:INK)}
+    const pr=tune?0:persist;val=val*(1-pr)+prevBuf.a[k]*pr;prevBuf.a[k]=val;
+    put(D,i,(val>screenT(V.scr,x,y))===day?PAPER:INK);if(tune&&tp>.5&&Math.abs(y-(tp-.5)*2*N)<.8)put(D,i,LED)}
   for(let k=drops.length-1;k>=0;k--){const d=drops[k];d.y+=d.v*dt;d.x+=Math.cos(th)*w.wind*(d.s?.05:.02);if(d.y>N){drops.splice(k,1);continue}
     for(let s=0;s<(d.s?1:3);s++){const px=Math.round(d.x),py=Math.round(d.y)-s;if(px<0||px>=N||py<0)continue;const i=(py*N+px)*4;if(D[i+3])put(D,i,day?INK:PAPER)}}}
 function proj(lat,lon){const N=NPX,p0=gl.lat*RAD,l=(lon-gl.lon)*RAD,f=lat*RAD;if(Math.sin(p0)*Math.sin(f)+Math.cos(p0)*Math.cos(f)*Math.cos(l)<0)return null;
