@@ -49,12 +49,12 @@ button,input{font:inherit;color:inherit;letter-spacing:inherit;text-transform:in
 .dial{position:relative;width:min(100%,560px);aspect-ratio:1;margin:0 auto;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;color:var(--ink)}
 body[data-view=globe] .dial{touch-action:none;cursor:grab}
 .dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.dial canvas{position:absolute;inset:9%;width:82%;height:82%;border-radius:50%;image-rendering:pixelated;image-rendering:crisp-edges}
+.dial canvas{position:absolute;inset:9%;width:82%;height:82%;border-radius:50%;image-rendering:pixelated;image-rendering:crisp-edges;background:none}
 .glass{position:absolute;inset:9%;border-radius:50%;box-shadow:inset 0 2px 8px #0003,0 0 0 1px var(--rule);pointer-events:none}
 .ring{opacity:.6}
 #arrow{transition:transform 1.5s,opacity .4s}
 body[data-view=globe] #arrow{opacity:0}
-body[data-view=globe] #needle{display:none}
+#ring{transition:transform 2.8s cubic-bezier(.45,0,.2,1)}
 .cap{display:flex;justify-content:space-between;gap:12px}
 #hint{color:var(--hot)}
 </style>
@@ -330,7 +330,7 @@ function render(){
   const list=[h,...S.recents.filter(x=>!same(x,h))].slice(0,6);
   $('#chips').innerHTML=list.map((c,i)=>{const d=prep(c).off-h.off,ad=Math.abs(d),dd=Number.isInteger(ad)?ad:ad.toFixed(1);
     return`<button class="chip" data-i="${i}" aria-current="${same(c,p)}"><span class="n">${same(c,p)?'●':i?'0'+i:'H'}</span><span class="k">${esc(c.name)}</span><span class="v">[${i===0?'home':d===0?'same time':(d>0?'+':'−')+dd+' h'}]</span></button>`}).join('');
-  document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>go({...list[b.dataset.i],off:null}));
+  document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{go({...list[b.dataset.i],off:null});toTop()});
   $('#units').dataset.u=S.units;$('#arrow').style.transform=`rotate(${w.dir}deg)`;
 }
 $('#units').onclick=()=>{S.units=S.units==='us'?'metric':'us';save();render()};
@@ -349,7 +349,8 @@ async function suggest(){const q=inp.value.trim().toLowerCase();if(!q){closeSug(
     if(inp.value.trim().toLowerCase()!==q)return;
     const api=(d.results||[]).map(g=>{const m=CITIES.find(c=>c.name===g.name&&Math.abs(c.lat-g.latitude)<.5);return m||{name:g.name,country:[g.admin1,g.country].filter((x,i,a)=>x&&a.indexOf(x)===i).join(', '),lat:g.latitude,lon:g.longitude,tz:g.timezone,land:1}});
     if(api.length)showSug(api,q)}catch(e){}}}
-function choose(i){const c=sugs[i];if(!c)return;inp.value='';closeSug();inp.blur();go({...c,off:null})}
+const toTop=()=>{try{window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}catch(e){window.scrollTo(0,0)}};
+function choose(i){const c=sugs[i];if(!c)return;inp.value='';closeSug();inp.blur();go({...c,off:null});toTop()}
 inp.addEventListener('input',()=>{clearTimeout(qT);qT=setTimeout(suggest,120)});
 inp.addEventListener('keydown',e=>{if(lb.hidden)return;const n=sugs.length;
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();act=(act+(e.key==='ArrowDown'?1:-1)+n)%n;lb.querySelectorAll('li').forEach((li,i)=>li.setAttribute('aria-selected',i===act));inp.setAttribute('aria-activedescendant','sg'+act)}
@@ -359,7 +360,7 @@ inp.addEventListener('blur',()=>setTimeout(closeSug,150));
 
 /* ---------- audio ---------- */
 let ac=null,M={},C=null,P=null,running=false,schedT=null,silent=null;const VOL=.85;
-const viz={gust:0,chord:0,tune:0,kick:0,notes:[]};const vnote=(m,t)=>{viz.notes.push({pc:((m%12)+12)%12,o:Math.floor(m/12),at:t});if(viz.notes.length>24)viz.notes.shift()};
+const viz={gust:0,chord:0,tune:0,kick:0,notes:[],pow:0};const vnote=(m,t)=>{viz.notes.push({pc:((m%12)+12)%12,o:Math.floor(m/12),at:t});if(viz.notes.length>24)viz.notes.shift()};
 const gauss=()=>(R()+R()+R()-1.5)/1.5;
 function initAudio(){
   ac=new (window.AudioContext||window.webkitAudioContext)();
@@ -537,9 +538,8 @@ const ramp=(p,t,from,to,d)=>{p.cancelScheduledValues(t);p.setValueAtTime(from,t)
 function bridge(m,t){const a=G(),lp=ac.createBiquadFilter();lp.frequency.value=900;lp.connect(a);
   O('sine',hz(m),t,t+8.5,lp);O('sine',hz(m+12),t,t+8.5,lp).detune.value=4;const g3=G(.3);g3.connect(lp);O('triangle',hz(m),t,t+8.5,g3);
   a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.035,t+2.2);a.gain.setValueAtTime(.035,t+3.8);a.gain.linearRampToValueAtTime(0,t+8);a.connect(M.tone)}
-const TUNE=3.4,FM=p=>87.5+Math.round(((p.lon+180)/360)*204)/10,FA=f=>-140+(f-87.5)/20.5*280;let tuneT;
-function tuneVis(a,b){const f0=FM(a),f1=FM(b);viz.na0=FA(f0);viz.na1=FA(f1);viz.tune=TUNE;clearTimeout(tuneT);
-  $('#hint').textContent=`Tuning ${f0.toFixed(1)} → ${f1.toFixed(1)}`;tuneT=setTimeout(()=>{$('#hint').textContent=`${f1.toFixed(1)} FM`;tuneT=setTimeout(hint,2600)},TUNE*1000)}
+const TUNE=3,FM=null;let tuneT;
+function tuneVis(a,b){viz.tune=TUNE;$('#ring').style.transform=`rotate(${(b.lon/180*14).toFixed(2)}deg)`}
 function radioStatic(t){const s=ac.createBufferSource();s.buffer=M.noise;s.loop=true;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.Q.value=1.3;
   bp.frequency.setValueAtTime(900,t);bp.frequency.exponentialRampToValueAtTime(2600,t+1.6);bp.frequency.exponentialRampToValueAtTime(1300,t+3.2);
   const g=G();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.028,t+1);g.gain.linearRampToValueAtTime(.022,t+2.8);g.gain.linearRampToValueAtTime(0,t+4.3);
@@ -548,12 +548,11 @@ function radioStatic(t){const s=ac.createBufferSource();s.buffer=M.noise;s.loop=
     g2.gain.setValueAtTime(0,st);g2.gain.linearRampToValueAtTime(.03,st+.18);g2.gain.linearRampToValueAtTime(0,st+.55);bp2.connect(g2);g2.connect(M.tone);[0,4,7,12].forEach(i=>O('triangle',hz(r+i),st,st+.6,bp2))})}
 function travel(){const t=ac.currentTime,old=C&&C.chord?C.chord.voicing.map(m=>((m%12)+12)%12):[];clearInterval(schedT);clearTimeout(travelT);
   ramp(M.bus.gain,t,M.bus.gain.value,0,1.8);ramp(M.revOut.gain,t,M.revOut.gain.value,0,2.2);ramp(M.dlyOut.gain,t,M.dlyOut.gain.value,0,1.6);
-  [[M.rhp.frequency,700],[M.rlp.frequency,2000]].forEach(([p,v])=>{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.exponentialRampToValueAtTime(v,t+1.2)});
-  radioStatic(t);
+  {const p=M.rlp.frequency;p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.exponentialRampToValueAtTime(1500,t+1.6)}
   const NP=derive(),sc=MODES.ionian,h=NP.mood==='bright'?0:5,np=[0,2,4].map(i=>(NP.R0+sc[(h+i)%7])%12);let pc=np.find(x=>old.includes(x));if(pc==null)pc=np[0];
   bridge(fit(48+pc,55,67),t+.2);
   travelT=setTimeout(()=>{if(!running)return;begin();const t2=ac.currentTime;ramp(M.bus.gain,t2,0,1,2.5);ramp(M.revOut.gain,t2,0,P.rev,3.5);ramp(M.dlyOut.gain,t2,0,1,3);
-    [[M.rhp.frequency,10],[M.rlp.frequency,20000]].forEach(([p,v])=>{p.cancelScheduledValues(t2);p.setValueAtTime(p.value,t2);p.exponentialRampToValueAtTime(v,t2+3.5)})},3300)}
+    {const p=M.rlp.frequency;p.cancelScheduledValues(t2);p.setValueAtTime(p.value,t2);p.exponentialRampToValueAtTime(20000,t2+3.5)}},3000)}
 function ui(){const b=$('#play');b.classList.toggle('on',running);b.querySelector('.kl').textContent=running?'Playing':'Listen';b.setAttribute('aria-label',running?'Pause':'Listen');$('#tapnote').textContent=running?'Tap circle to pause':'Tap circle to listen';hint()}
 $('#play').onclick=()=>running?pause():listen();
 
@@ -561,7 +560,7 @@ $('#play').onclick=()=>running?pause():listen();
 const ring=$('#ring');{let s='<circle cx="100" cy="100" r="97" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width=".6"/>';
   for(let i=0;i<72;i++){const a=i/72*Math.PI*2,l=i%6?3:6;s+=`<line x1="${100+Math.sin(a)*96}" y1="${100-Math.cos(a)*96}" x2="${100+Math.sin(a)*(96-l)}" y2="${100-Math.cos(a)*(96-l)}" stroke="currentColor" stroke-opacity=".7" stroke-width="${i%6?.4:.8}"/>`}
   [].forEach(([t,d])=>{const a=d*RAD;s+=`<text x="${100+Math.sin(a)*103.5}" y="${100-Math.cos(a)*103.5+2}" font-size="6" text-anchor="middle" fill="currentColor" fill-opacity=".7" font-family="MG" font-weight="700">${t}</text>`});
-  ring.innerHTML=s+'<path id="arrow" d="M100 4 L103.5 11 L96.5 11 Z" fill="#ff4d00" style="transform-origin:100px 100px"/><g id="needle" style="transform-origin:100px 100px;opacity:0;transition:opacity .6s"><line x1="100" y1="1" x2="100" y2="18" stroke="#ff4d00" stroke-width="1.4"/><circle cx="100" cy="1" r="1.6" fill="#ff4d00"/></g>'}
+  ring.innerHTML=s+'<path id="arrow" d="M100 4 L103.5 11 L96.5 11 Z" fill="#ff4d00" style="transform-origin:100px 100px"/>'}
 const cv=$('#cv'),g2=cv.getContext('2d'),LED=[255,77,0];let INK=[46,45,42],PAPER=[226,223,215];
 let view='pattern',NPX=84,img=g2.createImageData(84,84);
 const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
@@ -588,14 +587,13 @@ function drawPattern(D,dt){
   phase+=dt*spd*2;viz.tune=Math.max(0,viz.tune-dt);
   if(!prevBuf.a||prevBuf.n!==N){prevBuf.a=new Float32Array(N*N);prevBuf.n=N}
   const tp=tune?1-viz.tune/TUNE:1;
-  if(tune){const e=tp<.88?(1-Math.cos(Math.PI*tp/.88))/2:1+Math.sin((tp-.88)/.12*Math.PI*2)*.02*(1-tp)/.12;$('#needle').style.transform=`rotate(${viz.na0+(viz.na1-viz.na0)*e}deg)`;$('#needle').style.opacity=1}else $('#needle').style.opacity=0;
+  viz.pow+=((running?1:0)-viz.pow)*Math.min(1,dt*1.6);const off=tune?(tp<.5?tp*2:1-(tp-.5)*2):0,vis=viz.pow*(1-off*off*(3-2*off)),tw=Math.floor(TT*1.2);
   const now=ac?ac.currentTime:0,life=vp.rev*6;viz.notes=viz.notes.filter(s=>now-s.at<life);
   const sp=viz.notes.filter(s=>now>=s.at).map(s=>{const a=s.pc/12*Math.PI*2-Math.PI/2,rr=clamp(.12+(s.o-5)*.07,.08,.36),age=now-s.at;return{x:Math.cos(a)*rr,y:Math.sin(a)*rr,rad:age*.11,amp:Math.exp(-age/(vp.rev*2.2))*.55}});
   if(w.precip>0&&R()<w.precip*(w.snow?.5:.35))drops.push({x:R()*N,y:-2,v:w.snow?5+R()*5:18+R()*14,s:w.snow});
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const nx=x/N-.5,ny=y/N-.5,r=Math.hypot(nx,ny),k=y*N+x,i=k*4;if(r>.5){D[i+3]=0;continue}
-    let val,locked=true,nxs=nx;if(tune){locked=tp>.5&&y/N<(tp-.5)*2;if(!locked){const tear=tp<.5?tp*2:1;nxs=nx+((hash2(y*.37,Math.floor(TT*14))-.5)*.5+TT*1.5)*tear}}
-    if(tune&&!locked&&R()<(tp<.5?tp*1.7:.85))val=R();else{
-      const u=nxs*ct+ny*st,vv=-nxs*st+ny*ct,row=Math.floor((vv+.75)*rows),ang=Math.atan2(ny,nx);
+    let val;{
+      const u=nx*ct+ny*st,vv=-nx*st+ny*ct,row=Math.floor((vv+.75)*rows),ang=Math.atan2(ny,nx);
       const bands=Math.sin(u*freq+phase+noise(row*.7+viz.chord,TT*.12)*7)*.5+.5;let fl=bands,mix=0;
       if(V.mode==='rings'){fl=.5+.5*Math.sin(r*freq*2.2-phase*1.4+noise(Math.cos(ang)*2+3,Math.sin(ang)*2+TT*.08)*2.5);mix=.4}
       else if(V.mode==='plaid'){fl=.5+.5*Math.sin(vv*freq*.8-phase*.7+noise(Math.floor((u+.75)*rows)*.7,TT*.1)*5);mix=.38}
@@ -606,9 +604,10 @@ function drawPattern(D,dt){
       val+=rms*1.6*Math.sin(r*34-TT*3)+viz.gust*.25*Math.sin(r*20-TT*6)+viz.kick*.2*(1-r*2);
       for(const s of sp){const d=Math.hypot(nx-s.x,ny-s.y)-s.rad;val+=s.amp*Math.exp(-d*d*900)}}
     const pr=tune?0:persist;val=val*(1-pr)+prevBuf.a[k]*pr;prevBuf.a[k]=val;
-    put(D,i,(val>screenT(V.scr,x,y))===day?PAPER:INK);if(tune&&tp>.5&&Math.abs(y-(tp-.5)*2*N)<.8)put(D,i,LED)}
+    const light=(val>screenT(V.scr,x,y))===day,h=hash2(x*1.7,y*2.3);
+    if(light){if(h<vis)put(D,i,PAPER);else D[i+3]=0}else{if(h<.08+.92*vis||hash2(x+tw*13,y*1.1)<.03)put(D,i,INK);else D[i+3]=0}}
   for(let k=drops.length-1;k>=0;k--){const d=drops[k];d.y+=d.v*dt;d.x+=Math.cos(th)*w.wind*(d.s?.05:.02);if(d.y>N){drops.splice(k,1);continue}
-    for(let s=0;s<(d.s?1:3);s++){const px=Math.round(d.x),py=Math.round(d.y)-s;if(px<0||px>=N||py<0)continue;const i=(py*N+px)*4;if(D[i+3])put(D,i,day?INK:PAPER)}}}
+    for(let s=0;s<(d.s?1:3);s++){const px=Math.round(d.x),py=Math.round(d.y)-s;if(px<0||px>=N||py<0)continue;const i=(py*N+px)*4;if(D[i+3]&&viz.pow>.5)put(D,i,day?INK:PAPER)}}}
 function proj(lat,lon){const N=NPX,p0=gl.lat*RAD,l=(lon-gl.lon)*RAD,f=lat*RAD;if(Math.sin(p0)*Math.sin(f)+Math.cos(p0)*Math.cos(f)*Math.cos(l)<0)return null;
   const x=Math.cos(f)*Math.sin(l),y=Math.cos(p0)*Math.sin(f)-Math.sin(p0)*Math.cos(f)*Math.cos(l);return[Math.floor((x+1)/2*N),Math.floor((1-y)/2*N)]}
 function unproj(x,y){const r2=x*x+y*y;if(r2>1)return null;const rho=Math.sqrt(r2),c=Math.asin(Math.min(1,rho)),sc=Math.sin(c),cc=Math.cos(c),p0=gl.lat*RAD,sp=Math.sin(p0),cp=Math.cos(p0);
