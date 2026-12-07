@@ -398,10 +398,10 @@ const I={
     a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.055*v,t+.005);a.gain.exponentialRampToValueAtTime(.03*v,t+.6);a.gain.setTargetAtTime(.0001,t+len,.4+R()*.2);send(a,1,.28,.1,(R()-.5)*.3,M.keys)},
   bass(m,t,v,len){const a=G(),lp=ac.createBiquadFilter();lp.frequency.value=300;lp.Q.value=.3;lp.connect(a);O('sine',hz(m),t,t+len+1.2,lp);const g2=G(.12);g2.connect(lp);O('triangle',hz(m),t,t+len+1.2,g2);
     a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.15*v,t+.09);a.gain.setValueAtTime(.13*v,t+len);a.gain.linearRampToValueAtTime(0,t+len+.9);send(a,1,.1)},
-  bloop(m,t,v,rev){vnote(m,t);const f=hz(m),a=G(),o=O('sine',f,t,t+2,a),g2=G(.14);g2.connect(a);const o2=O('triangle',f*2,t,t+2,g2);
-    if(rev){const d=.22+R()*.65;a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(.042*v,t+d);a.gain.linearRampToValueAtTime(0,t+d+.025);o.frequency.setValueAtTime(f*.985,t);o.frequency.linearRampToValueAtTime(f,t+d);o.stop(t+d+.1);o2.stop(t+d+.1)}
-    else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(.038*v,t+.008);a.gain.exponentialRampToValueAtTime(.0005,t+.45+R()*.3);o.frequency.setValueAtTime(f*1.07,t);o.frequency.exponentialRampToValueAtTime(f,t+.05)}
-    send(a,.75,.9,.5,(R()-.5)*1.5)},
+  bloop(m,t,v){const d=1.5+R()*2,f=hz(m),a=G(),lp=ac.createBiquadFilter();lp.Q.value=.5;lp.frequency.setValueAtTime(700,t);lp.frequency.exponentialRampToValueAtTime(1900+R()*900,t+d);lp.connect(a);
+    O('sine',f,t,t+d+.4,lp);const g2=G(.3);g2.connect(lp);O('triangle',f,t,t+d+.4,g2).detune.value=5;const g3=G(.1);g3.connect(lp);O('sine',f*2,t,t+d+.4,g3);
+    a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(.05*v,t+d);a.gain.linearRampToValueAtTime(0,t+d+.22);setTimeout(()=>vnote(m,ac.currentTime),Math.max(0,(t+d-ac.currentTime)*1000));
+    send(a,.55,1,.35,(R()-.5)*1.3)},
   lead(m,t,v,len,from){vnote(m,t);const f=hz(m),flute=C.leadT==='flute',a=G(),lp=ac.createBiquadFilter();lp.frequency.value=flute?2600:1250;lp.Q.value=.7;lp.connect(a);const os=[];
     if(flute){os.push(O('triangle',f,t,t+len+1,lp));const g2=G(.12);g2.connect(lp);os.push(O('sine',f*2,t,t+len+1,g2));
       const nb=ac.createBufferSource();nb.buffer=M.noise;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f*2;bp.Q.value=3;const ng=G();nb.connect(bp);bp.connect(ng);ng.connect(a);
@@ -441,7 +441,7 @@ function derive(){const p=S.place,w=S.W,ph=S.sun.phase,t=w.temp,night=ph==='nigh
     gustRate:clamp(.06+w.wind/70+Math.max(0,w.gust-w.wind)/120,.05,.7),windAmt:clamp(w.wind/45,.06,1)*.07,tension:w.trend<-1.2||w.storm,
     rain:rainy?Math.min(w.precip*8,30)+3:0,snow:w.snow?1.2+w.precip:0,voiceW:night?1.2:tw?1.6:w.fog?1.4:.35,chimeW:(w.cloud<40?1:.4)+(t<5?.6:0),night,tw,fog:w.fog,t}}
 function describe(P){const adj=P.t<-2?'Frozen':P.t<8?'Cold':P.t<17?'Cool':P.t<25?'Warm':'Hot';
-  let s=`A soft cloud of bloops over warm pads${P.energy>.12?' and a gentle bass':''}. ${adj}, ${P.mood==='bright'?`bright, in ${NAMES[P.R0%12]} major`:`shaded, in ${NAMES[(P.R0+9)%12]} minor`}, around ${P.tempo} bpm. `;
+  let s=`Slow reversed blooms over warm pads${P.energy>.12?' and a gentle bass':''}. ${adj}, ${P.mood==='bright'?`bright, in ${NAMES[P.R0%12]} major`:`shaded, in ${NAMES[(P.R0+9)%12]} minor`}, around ${P.tempo} bpm. `;
   s+=P.energy<.3?'Stripped back to a few sounds. ':P.energy>.68?'Full and lively. ':'';
   s+=P.gustRate>.38?'Gusty air keeps bringing in new sounds. ':P.gustRate>.2?'Breezes bring a new sound now and then. ':'Still air keeps the changes slow. ';
   if(P.rain)s+='Rain patters over the top. ';if(P.snow)s+='Snow adds faint high glints. ';if(P.fog)s+='Fog softens everything. ';
@@ -449,12 +449,13 @@ function describe(P){const adj=P.t<-2?'Frozen':P.t<8?'Cold':P.t<17?'Cool':P.t<25
 function applyP(){if(!ac||!P)return;const t=ac.currentTime;M.tone.frequency.setTargetAtTime(P.cut,t,3);M.revOut.gain.setTargetAtTime(P.rev,t,3);M.dl.delayTime.setTargetAtTime(60/P.tempo*1.5,t,1);M.wg.gain.setTargetAtTime(P.windAmt*.3,t,3)}
 
 /* ---------- the composer: sections, voice-led chords, motifs, gusts, played by hand ---------- */
-const PROGS={bright:[[0,3],[0,4],[0,3,0,4],[0,5,3,4],[3,0],[0,3,4,3]],shade:[[5,3],[5,4],[5,3,0,4],[5,0,3,4],[5,3,5,4],[3,5]]};
+const PROGS={bright:[[0,3],[0,5],[0,3,0,5],[0,5,3,0],[3,0],[0,3,5,3]],shade:[[5,3],[5,0],[5,3,0,3],[5,0,3,0],[3,5],[5,3,5,0]]};
 const PENT={major:[0,2,4,7,9],minor:[0,3,5,7,10]};
 const euclid=(k,n,rot=0)=>Array.from({length:n},(_,i)=>((((i+rot)%n)*k)%n)<k);
 const SPB=()=>60/C.tempo/4*(1+.016*Math.sin(C.step/96*Math.PI*2)+(C.lastBar?.04:0));
 const sn=i=>C.R0+C.sc[((i%7)+7)%7]+12*Math.floor(i/7);
 const pn=i=>C.R0+C.pent[((i%5)+5)%5]+12*Math.floor(i/5);
+const ct=(i,nine=true)=>{const T=nine?[0,2,4,8]:[0,2,4],n=T.length,d=C.chord?C.chord.deg:0;return sn(d+T[((i%n)+n)%n])+12*Math.floor(i/n)};
 const fit=(m,lo,hi)=>{while(m>hi)m-=12;while(m<lo)m+=12;return m};
 function voiceLead(pcs,prev){let best=null,bs=1e9;
   for(let r=0;r<pcs.length;r++){const rot=pcs.slice(r).concat(pcs.slice(0,r));for(const base of(C.reg||[52,55,58])){const m=[];let cur=base;
@@ -469,7 +470,7 @@ function newSection(bar){
   P=derive();applyP();const first=C.sec===0;C.sec++;C.secStart=bar;C.secLen=P.gustRate>.4?8:16;C.R0=P.R0;C.sc=MODES[P.mode];C.leadT=pick(['flute','soft','soft']);
   const PL=PROGS[P.mood],prog=R()<.55?PL[Math.floor(C.pr()*PL.length)]:pick(PL);C.mood=P.mood;C.reg=P.reg;
   C.pent=PENT.major;
-  C.chords=prog.map(deg=>{const ten=P.tension&&R()<.5,ds=[deg,ten?deg+1:deg+2,deg+4];if(!ten&&R()<.15)ds.push(deg+8);const v=voiceLead(ds.map(d=>((sn(d)%12)+12)%12),C.prevV);C.prevV=v;return{deg,ten,voicing:v}});
+  C.chords=prog.map(deg=>{const ten=false,ds=[deg,deg+2,deg+4];if(R()<.2)ds.push(deg+8);const v=voiceLead(ds.map(d=>((sn(d)%12)+12)%12),C.prevV);C.prevV=v;return{deg,ten,voicing:v}});
   if(C.motifs.length&&R()<.35)C.motif=pick(C.motifs);else{C.motif=makeMotif();C.motifs.push(C.motif);if(C.motifs.length>3)C.motifs.shift()}
   const d=P.density;C.pat={keys:wpick({sparse:1.5-d,pulse:.2+d*.7,broken:d>.6?d*.6:.04}),keysE:euclid(pick([2,3,3,5]),16,Math.floor(R()*4)),bass:euclid(pick([2,3,3,5]),16),
     kick:euclid(d>.7?pick([3,4]):2,16),hat:euclid(P.hats,16,pick([0,2])),chA:pick([20,28,36]),chB:pick([44,52,60])};
@@ -499,8 +500,8 @@ function sched(step,t){
     else if(k==='pulse'&&(s===0||s===10||(s===6&&R()<.25)))strum(vo,tt+H(10),(s?.55:.78)*v(),sp*(s===6?3:6));
     else if(k==='broken'&&C.pat.keysE[s]&&R()<.92)I.keys(vo[(C.ki++)%vo.length]+(s>=8&&R()<.25?12:0),tt+H(12),.6*v(),sp*(3+R()*3));
     if(s===14&&C.sb%4===3&&C.push){const nx=nextChord();if(nx&&nx!==ch){strum(nx.voicing,tt+H(8),.66*v(),sp*12);C.pushed=true}}}
-  if(L.has('bass')&&!brk){const m=fit(sn(ch.deg),36,50);if(s===0)I.bass(m,tt+.02+H(8),.85*v(),sp*(C.sb%2?7:11));else if(s===8&&C.sb%2&&R()<.7)I.bass(pick([m+7,m+12,fit(pn(pick([1,2,4]))-12,36,55)]),tt+.02+H(8),.7*v(),sp*7);else if(s===12&&!(C.sb%2)&&R()<.35)I.bass(m+7,tt+.02,.6*v(),sp*3)}
-  if(L.has('cloud')){const rate=(.9+P.energy*3.4)*(P.night?.6:1);if(R()<rate*sp){const n=R()<.18?2+Math.floor(R()*2):1;for(let j=0;j<n;j++)I.bloop(fit(pn(Math.floor(R()*8))+36,67,93),tt+j*sp*(.5+R()*.5)+H(12),.55+R()*.45,R()<.55)}}
+  if(L.has('bass')&&!brk){const m=fit(sn(ch.deg),36,50);if(s===0)I.bass(m,tt+.02+H(8),.85*v(),sp*(C.sb%2?7:11));else if(s===8&&C.sb%2&&R()<.7)I.bass(pick([m+7,m+12]),tt+.02+H(8),.7*v(),sp*7);else if(s===12&&!(C.sb%2)&&R()<.35)I.bass(m+7,tt+.02,.6*v(),sp*3)}
+  if(L.has('cloud')){const rate=(.32+P.energy*.9)*(P.night?.7:1);if(R()<rate*sp){const i=Math.floor(R()*7);I.bloop(fit(ct(i)+24,60,84),tt+H(20),.6+R()*.4);if(R()<.25)I.bloop(fit(ct(i+1)+24,60,86),tt+sp*(2+R()*4),.5+R()*.3)}}
   if(L.has('drums')&&!brk){
     if(C.pat.kick[s]&&R()<.94)I.kick(tt+H(5),(s===0?1:.68)*v());if(s===14&&R()<.08)I.kick(tt+H(5),.45*v());
     if(s===12)I.snare(tt+.02+H(7),.8*v());if(s===4&&R()<.12)I.snare(tt+.02+H(6),.3*v());
@@ -508,16 +509,16 @@ function sched(step,t){
     if(C.lastBar&&s>=13&&R()<.45)I.snare(tt+H(9),.3+(s-13)*.12)}
   if(L.has('melody')&&C.phrase!=='rest'){const off=(C.sb%2)*16+s,ans=false,mo=C.motif;
     for(const e of mo)if(e.s===off){const d=e.d+(C.phrase==='B'?C.vshift:0);
-      const m=fit(pn(d)+24,62,82),from=R()<.2?fit(pn(d-1)+24,60,84):null,late=H(16)+(R()<.12?sp*.5:0);
+      const m=fit(ct(d)+24,62,82),from=R()<.15?fit(ct(d-1)+24,60,84):null,late=H(16)+(R()<.12?sp*.5:0);
       I.lead(m,tt+Math.max(0,late),.8*v()*(e.s===0?1.1:1),sp*e.l*(.75+R()*.4),from)}}
-  if(L.has('chimes')){if(step%C.pat.chA===0)I.bell(fit(pick(ch.voicing)+24,76,91),tt+H(15),.7);if(step%C.pat.chB===7)I.bell(fit(pn(pick([0,1,2,4]))+36,76,91),tt+H(15),.55)}
+  if(L.has('chimes')){if(step%C.pat.chA===0)I.bell(fit(pick(ch.voicing)+24,76,91),tt+H(15),.7);if(step%C.pat.chB===7)I.bell(fit(ct(pick([0,1,2,3]))+24,76,91),tt+H(15),.55)}
   if(P.rain){let k=0,p=1;const l=P.rain*sp,L2=Math.exp(-l);do{k++;p*=R()}while(p>L2);for(;k>1;k--)I.grain(t+R()*sp,1)}
-  if(R()<.012)I.grain(t,0);if(P.snow&&R()<P.snow*sp)I.glint(fit(sn(pick([0,2,4,7,9]))+36,84,98),t+R()*sp)}
+  if(R()<.012)I.grain(t,0);if(P.snow&&R()<P.snow*sp)I.glint(fit(ct(pick([0,1,2,3]))+36,84,98),t+R()*sp)}
 function gust(t){const ch=C.chord;if(!ch)return;swell(t,3+R()*4,P.windAmt*(.8+R()*1.4));viz.gust=1;const sp=SPB();
   const k=wpick({voice:P.voiceW+.3,cascade:.8+P.chimeW*.5,answer:.7,bloom:.6,layer:.5});
   if(k==='voice')I.voice(ch.voicing.slice(1).map(m=>m+12),t+.5,sp*20);
-  else if(k==='cascade'){let i0=pick([0,1,2]);for(let i=0;i<3;i++)I.bell(fit(pn(i0+i)+36,74,91),t+i*sp*(3+R()*2),.55)}
-  else if(k==='answer'){const d=pick([2,3,4]);I.lead(fit(pn(d)+24,62,82),t,.6,sp*6,null);I.lead(fit(pn(d-1)+24,62,82),t+sp*(6+R()*2),.55,sp*8,null)}
+  else if(k==='cascade'){let i0=pick([0,1,2]);for(let i=0;i<3;i++)I.bloop(fit(ct(i0+i)+24,62,86),t+i*sp*(4+R()*3),.6)}
+  else if(k==='answer'){const d=pick([1,2,3]);I.lead(fit(ct(d)+24,62,82),t,.6,sp*6,null);I.lead(fit(ct(d-1)+24,62,82),t+sp*(6+R()*2),.55,sp*8,null)}
   else if(k==='bloom'){const f=M.tone.frequency;f.cancelScheduledValues(t);f.setValueAtTime(P.cut,t);f.linearRampToValueAtTime(Math.min(P.cut*2.2,12000),t+2);f.linearRampToValueAtTime(P.cut,t+6)}
   else{const add=pick(['melody','chimes','voice','bass'].filter(x=>!C.layers.has(x)));if(add)C.layers.add(add)}}
 function tick(){while(C.next<ac.currentTime+.15){sched(C.step,C.next);C.next+=SPB();C.step++}}
