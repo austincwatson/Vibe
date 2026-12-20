@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Drop Station</title>
-<meta name="claude:search" content="A physics step sequencer and drum toy. Stamp pixel shapes into 16 steps, set the tempo, and solid, soft or liquid objects fall so their first hit lands on the beat, then bounce. Rhythm mode plays a drum kit by landing spot; melodic mode turns the head into ten tuned bars. Draw your own shapes, tap or throw them live. Round low-bit scope, warm grey paper, mono type, orange hits. Bouncing ball groovebox, MIDI generator prototype.">
+<meta name="claude:search" content="A physics step sequencer and drum toy. Stamp pixel shapes into 16 steps, set the tempo, and solid, soft or liquid objects fall so their first hit lands on the beat, then bounce. Rhythm mode plays a drum kit by landing spot; melodic mode turns the head into ten tuned bars. Draw your own shapes, tap or throw them live. Built-in and saved presets. Round low-bit scope, warm grey paper, mono type, orange hits. Bouncing ball groovebox, MIDI generator prototype.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
 /* Shares the Weather Station sheet: warm grey paper, graphite ink, orange only for what is live */
@@ -73,17 +73,23 @@ input[type=range]::-moz-range-thumb{width:8px;height:16px;background:var(--ink);
 #steps .now{box-shadow:inset 0 3px var(--hot)}
 #steps [aria-pressed=true]{outline:1.5px solid var(--ink);outline-offset:1px}
 #hint{margin:10px 0 0;min-height:44px;text-transform:none;letter-spacing:0}
+summary{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid var(--rule);cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary .l::after{content:" ▶"}details[open] summary .l::after{content:" ▼"}
 #roll{width:100%;height:96px;margin-top:10px}
 #log{min-height:160px}.ix{padding:6px 0}.ix:first-child .n{color:var(--hott)}
 </style>
 <section class="right">
+  <details class="sec" id="menu"><summary><span class="l">Presets</span><span id="cur"></span></summary>
+    <div class="acts" id="sets"></div>
+    <div class="acts"><button class="br" id="save">+ Save mine</button><button class="br" id="del" hidden>Delete</button></div>
+  </details>
   <div class="sec"><span class="l">Sequence ▼</span>
     <div id="steps"></div>
     <div id="edit" hidden><div class="sl"><label for="pos" id="l-pos">Lands</label><input type="range" id="pos" min="0" max="9" step="1"><output id="o-pos"></output></div></div>
     <p class="l" id="hint">Tap an empty step to stamp the shape below into it. Tap a step twice to clear it.</p>
     <div class="sl"><label for="bpm">BPM</label><input type="range" id="bpm" min="40" max="200" step="1"><output id="o-bpm"></output></div>
     <div class="sl"><label for="lin">Linger</label><input type="range" id="lin" min="0.2" max="4" step="0.2"><output id="o-lin"></output></div>
-    <div class="acts"><button class="br" id="run"></button><button class="br" id="snap">Snap bounces</button><button class="br" id="empty">Empty</button></div>
+    <div class="acts"><button class="br" id="run"></button><button class="br" id="snap">Snap bounces</button><button class="br" id="empty">Empty</button><button class="br" id="undo" hidden>Undo</button></div>
   </div>
   <div class="sec"><span class="l">Body ▼</span><div id="bodies"></div></div>
   <div class="sec"><span class="l">Shape ▼ draw your own</span>
@@ -131,9 +137,34 @@ const pitch=(i,k)=>{const c=SCALES[S.scale];return 50+S.ten+12*Math.floor(i/c.le
 const voice=(i,k)=>S.mode==='rhythm'?{note:KIT[k][zone(i)][1],label:KIT[k][zone(i)][0],row:KIT[k][zone(i)][2]}:(n=>({note:n,label:name(n)}))(pitch(i,k));
 const st=(k,body,x,siz)=>({bits:SHAPES[k].slice(),body,x,siz}),pat=o=>Array.from({length:16},(_,i)=>o[i]||null);
 
-const S={bits:SHAPES.star.slice(),body:'solid',ten:4,gra:1,siz:1.5,mode:'rhythm',scale:'Minor pent',bpm:96,lin:1.2,snap:true,run:!calm,seq:{
+const S={bits:SHAPES.star.slice(),body:'solid',ten:4,gra:1,siz:1.5,mode:'rhythm',scale:'Minor pent',mine:[],kit:{},last:'Starter',bpm:96,lin:1.2,snap:true,run:!calm,seq:{
  rhythm:pat({0:st('anvil','solid',4,1.75),2:st('ring','liquid',7,1),4:st('star','solid',2,1.5),6:st('shard','liquid',8,1),7:st('hook','solid',5,1.25),8:st('anvil','solid',5,1.75),10:st('bone','soft',6,1.5),12:st('star','solid',7,1.5),14:st('ring','liquid',1,1)}),
  melodic:pat({0:st('ring','soft',0,1.75),2:st('star','solid',3,1.25),4:st('hook','solid',5,1.25),7:st('bone','solid',7,1.25),8:st('anvil','soft',2,1.5),10:st('shard','liquid',6,1),12:st('star','solid',8,1),14:st('hook','solid',4,1.25)})}};
+
+/* ---------- presets: steps plus tempo, linger, gravity, tension, snap and scale ---------- */
+const copy=o=>JSON.parse(JSON.stringify(o)),KEYS=['bpm','lin','gra','ten','snap','scale'];
+const row=(t,o)=>{for(const n of t)o[n[0]]=st(...n.slice(1));return o};
+const pre=(name,mode,o,...t)=>({name,mode,bpm:96,lin:1.2,gra:1,ten:4,snap:true,scale:'Minor pent',...o,steps:pat(row(t,{}))});
+const FACTORY=[
+ {name:'Starter',mode:'rhythm',bpm:96,lin:1.2,gra:1,ten:4,snap:true,scale:'Minor pent',steps:copy(S.seq.rhythm)},
+ pre('Four floor','rhythm',{bpm:122,lin:.4,ten:3},...[0,4,8,12].map(i=>[i,'anvil','solid',i%8?5:4,1.75]),...[2,6,10,14].map(i=>[i,'ring','liquid',i===14?9:7,1]),[7,'shard','solid',8,1],[15,'star','solid',2,1]),
+ pre('Boom bap','rhythm',{bpm:86,lin:.6,ten:2},[0,'anvil','solid',4,2],[2,'ring','liquid',7,1],[4,'star','solid',2,1.75],[6,'shard','liquid',7,1],[7,'anvil','solid',5,1.5],[10,'anvil','solid',4,2],[12,'star','solid',7,1.75],[14,'ring','liquid',0,1]),
+ pre('Half time','rhythm',{bpm:70,lin:2,gra:.8,ten:0},[0,'anvil','solid',4,2.25],[3,'hook','solid',9,1],[6,'bone','soft',6,2],[8,'star','solid',2,2],[11,'shard','liquid',7,1],[14,'ring','soft',3,1.75]),
+ pre('Tom pile','rhythm',{bpm:112,lin:1,ten:7},[0,'bone','soft',4,2],[3,'ring','soft',2,1.5],[6,'star','soft',8,1.25],[8,'anvil','solid',5,1.75],[10,'bone','soft',7,1.5],[12,'star','solid',2,1.5],[13,'ring','soft',1,1.25],[14,'ring','soft',6,1.5]),
+ pre('Spill','rhythm',{bpm:80,lin:2.4,gra:.6,snap:false},[0,'bone','liquid',4,1.25],[5,'shard','solid',8,1],[8,'anvil','solid',4,2],[11,'star','liquid',1,1]),
+ {name:'Starter',mode:'melodic',bpm:96,lin:1.2,gra:1,ten:4,snap:true,scale:'Minor pent',steps:copy(S.seq.melodic)},
+ pre('Slow moon','melodic',{bpm:58,lin:3.2,gra:.3,ten:0,snap:false,scale:'Major pent'},[0,'ring','soft',1,2],[4,'star','solid',5,1.25],[8,'bone','solid',7,1.25],[12,'shard','liquid',4,1]),
+ pre('Staircase','melodic',{bpm:104,lin:.4,ten:5,scale:'Dorian'},...[0,2,4,6,8,10,12,14].map((i,n)=>[i,['star','hook','shard','bone'][n%4],'solid',[0,2,4,6,8,7,5,3][n],1])),
+ pre('Music box','melodic',{bpm:118,lin:.6,ten:10,scale:'Major pent'},[0,'star','solid',4,1],[2,'shard','solid',7,1],[3,'ring','liquid',9,1],[6,'hook','solid',5,1],[8,'star','solid',2,1],[10,'shard','solid',6,1],[11,'ring','liquid',8,1],[14,'hook','solid',3,1]),
+ pre('Temple','melodic',{bpm:66,lin:2.4,gra:.6,ten:2,scale:'In sen'},[0,'anvil','soft',0,2.25],[3,'bone','solid',5,1.5],[6,'star','solid',6,1.25],[10,'ring','soft',3,1.75],[13,'hook','solid',8,1]),
+ pre('Rubber','melodic',{bpm:108,lin:.8,gra:1.4,ten:7,scale:'Hirajoshi'},[0,'bone','soft',1,1.5],[3,'ring','soft',4,1.25],[6,'star','soft',2,1.25],[8,'bone','soft',5,1.5],[11,'anvil','soft',3,1.25],[14,'star','solid',8,1])];
+const take=()=>({mode:S.mode,...Object.fromEntries(KEYS.map(k=>[k,S[k]])),steps:copy(S.seq[S.mode])});
+const list=()=>[...FACTORY,...S.mine].filter(p=>p.mode===S.mode),sig=p=>JSON.stringify([...KEYS.map(k=>p[k]),p.steps]);
+let back=null;
+const current=()=>{const a=sig(take());return list().find(p=>sig(p)===a)};
+function apply(p){for(const k of KEYS)S[k]=p[k];S.seq[S.mode]=copy(p.steps);sel=-1;cells();sync();keep()}
+function sets(){const c=current();$('sets').replaceChildren(...list().map(p=>{const b=document.createElement('button');b.className='br';b.textContent=p.name;b.setAttribute('aria-pressed',p===c);b.onclick=()=>{if(p===current())return;back=take();apply(p)};return b}));
+  $('cur').textContent=`[${c?c.name:'Unsaved'}]`;$('save').hidden=!!c;$('del').hidden=!c||!S.mine.includes(c);$('undo').hidden=!back||back.mode!==S.mode}
 
 /* ---------- physics: every pixel is a point. solid = rigid, soft = shape matched, liquid = free ---------- */
 let bods=[],P=[];            // P: flat list of live points
@@ -345,9 +376,12 @@ for(const k in F)$(k).oninput=e=>{S[k]=+e.target.value;sync();keep()};
 $('clr').onclick=()=>{bods=[]};
 $('run').onclick=()=>{S.run=!S.run;if(S.run){rewind();if(!A)listen(true)}sync();keep()};
 $('snap').onclick=()=>{S.snap=!S.snap;sync();keep()};
-$('empty').onclick=()=>{seq().fill(null);sel=-1;cells();keep()};
+$('save').onclick=()=>{const used=S.mine.map(p=>p.name);let n=1;while(used.includes('Mine '+n))n++;S.mine.push({name:'Mine '+n,...take()});keep()};
+$('del').onclick=()=>{S.mine=S.mine.filter(p=>p!==current());keep()};
+$('undo').onclick=()=>{const b=back;back=take();apply(b)};
+$('empty').onclick=()=>{back=take();seq().fill(null);sel=-1;cells();keep()};
 $('scale').onclick=()=>{const k=Object.keys(SCALES);S.scale=k[(k.indexOf(S.scale)+1)%k.length];cells();sync();keep()};
-for(const b of document.querySelectorAll('#modes [data-k]'))b.onclick=()=>{if(S.mode===b.dataset.k)return;S.mode=b.dataset.k;sel=-1;bods=[];notes=[];waves.length=marks.length=0;head.fill(0);hv.fill(0);dirty=true;if(S.run)rewind();bodyRows();cells();sync();keep()};
+for(const b of document.querySelectorAll('#modes [data-k]'))b.onclick=()=>{if(S.mode===b.dataset.k)return;S.kit[S.mode]=Object.fromEntries(KEYS.map(k=>[k,S[k]]));S.mode=b.dataset.k;Object.assign(S,S.kit[S.mode]||Object.fromEntries(KEYS.map(k=>[k,FACTORY[0][k]])));sel=-1;bods=[];notes=[];waves.length=marks.length=0;head.fill(0);hv.fill(0);dirty=true;if(S.run)rewind();bodyRows();cells();sync();keep()};
 $('steps').innerHTML=Array.from({length:16},()=>'<button><canvas width="12" height="12"></canvas><i></i></button>').join('');
 [...$('steps').children].forEach((b,i)=>b.onclick=()=>{const q=seq();
   if(!q[i]){if(!S.bits.some(Boolean))return;const l=sel>=0&&q[sel]?q[sel].x:S.mode==='rhythm'?4:3;q[i]={bits:S.bits.slice(),body:S.body,x:l,siz:S.siz};sel=i}
@@ -360,9 +394,9 @@ function cells(){const q=seq();[...$('steps').children].forEach((b,i)=>{const c=
   const c=q[sel];$('edit').hidden=!c;if(c){$('pos').value=c.x;$('o-pos').textContent=voice(c.x,c.body).label;$('l-pos').textContent='Step '+(sel+1)}}
 function sync(){for(const k in F){$(k).value=S[k];$('o-'+k).textContent=F[k](S[k])}for(const b of $('bodies').children)b.setAttribute('aria-pressed',b.dataset.k===S.body);$('run').textContent=S.run?'■ Stop':'▶ Play';$('run').setAttribute('aria-pressed',S.run);$('snap').setAttribute('aria-pressed',S.snap);
   for(const b of document.querySelectorAll('#modes [data-k]'))b.setAttribute('aria-pressed',b.dataset.k===S.mode);$('scale').hidden=S.mode!=='melodic';$('scale').textContent=S.scale;if(sel>=0)cells()}
-function keep(){window.claude?.hot?.snapshot(()=>({S}));try{localStorage.setItem('drop-station-2',JSON.stringify(S))}catch(e){}}
+function keep(){sets();const c=current();if(c)S.last=c.name;window.claude?.hot?.snapshot(()=>({S}));try{localStorage.setItem('drop-station-2',JSON.stringify(S))}catch(e){}}
 $('ring').innerHTML=Array.from({length:120},(_,i)=>`<line x1="100" x2="100" y1="${i%10?3.5:1}" y2="7" stroke="#2e2d2a" stroke-width="${i%10?.5:1}" transform="rotate(${i*3} 100 100)"/>`).join('');
-function start(d){let o=d?.S;if(!o?.seq)try{o=JSON.parse(localStorage.getItem('drop-station-2'))}catch(e){}if(o?.seq?.rhythm&&o.seq.melodic)for(const k in S)if(k in o)S[k]=o[k];if(calm)S.run=false;if(!(S.scale in SCALES))S.scale='Minor pent';bodyRows();editor();cells();sync();if(S.run)rewind();requestAnimationFrame(frame)}
+function start(d){let o=d?.S;if(!o?.seq)try{o=JSON.parse(localStorage.getItem('drop-station-2'))}catch(e){}if(o?.seq?.rhythm&&o.seq.melodic)for(const k in S)if(k in o)S[k]=o[k];if(calm)S.run=false;if(!(S.scale in SCALES))S.scale='Minor pent';if(!Array.isArray(S.mine))S.mine=[];if(!S.kit)S.kit={};if(!d?.S&&!current()){back=take();const p=list().find(p=>p.name===o?.last)||list()[0];for(const k of KEYS)S[k]=p[k];S.seq[S.mode]=copy(p.steps)}bodyRows();editor();cells();sync();sets();if(S.run)rewind();requestAnimationFrame(frame)}
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
 </script>
